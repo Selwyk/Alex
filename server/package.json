@@ -1,0 +1,14 @@
+{
+  "name": "alex-server",
+  "version": "0.1.0",
+  "description": "Servidor de Alex para el HomeLab: guarda tareas y eventos y los sincroniza entre dispositivos.",
+  "main": "src/server.js",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

@@ -38,8 +38,9 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 Alex es la **fuente de verdad** de tus tareas y tu calendario. Todo se guarda en tu equipo, en
 `%APPDATA%\Alex\alex-data.json` (Ajustes › Tus datos › Abrir carpeta). Puedes exportar una copia cuando quieras.
 
-El formato está pensado para sincronizar más adelante con un servidor propio: cada registro tiene un identificador único,
-fecha de creación y de último cambio, y los borrados se marcan en lugar de eliminarse.
+Opcionalmente se sincronizan con **tu propio servidor en el HomeLab** (carpeta [`server/`](server/README.md)): un contenedor
+Docker con SQLite, HTTPS y acceso con contraseña + segundo factor (TOTP). Alex guarda siempre una copia local, así que
+funciona aunque el servidor esté apagado. Se conecta en Ajustes › Tus datos › Servidor del HomeLab.
 
 ## Instalar y probar
 
@@ -68,13 +69,14 @@ Estructura:
 
 ```
 src/
-  main/        proceso principal: ventanas, bandeja, avisos, almacenamiento, calendarios externos, voz
+  main/        proceso principal: ventanas, bandeja, avisos, almacenamiento, sincronización, calendarios externos, voz
   preload/     puente seguro entre las ventanas y el proceso principal
   renderer/
     mascot/    ventana de la mascota
     panel/     aplicación (vistas de Inicio, Tareas, Calendario y Ajustes)
     common/    cara de Alex y sus expresiones, temas, iconos
   shared/      intérprete de órdenes, repeticiones, fechas e iCal (con pruebas en test/)
+server/        servidor Docker para el HomeLab (API + SQLite, contraseña + TOTP)
 ```
 
 ### Añadir una expresión nueva a la mascota
@@ -96,9 +98,7 @@ reconocimiento de voz en español, puedes dictar con **Win + H** directamente en
 
 ## Próximos pasos
 
-1. **Servidor para el HomeLab**: un contenedor Docker sencillo (API pequeña + SQLite) que será la fuente de verdad compartida,
-   con acceso por contraseña y segundo factor (TOTP), de momento solo en la red local. La app de escritorio guardará copia
-   local y sincronizará, para seguir funcionando sin conexión. Así se podrá usar también desde el móvil.
+1. Acceso desde el móvil al servidor del HomeLab y acceso desde fuera de casa (Tailscale o proxy inverso).
 2. **Inteligencia local**: un modelo de lenguaje pequeño en el propio PC (llama.cpp) para las órdenes que el intérprete por
    reglas no entienda bien, y voz con Whisper local, que entiende mucho mejor el español.
 3. **Módulo de avisos** con canales externos y nuevos módulos: Hábitos, Notas, Enfoque.

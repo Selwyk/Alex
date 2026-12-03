@@ -33,7 +33,7 @@ const DEFAULT_SETTINGS = {
   alarmVolume: 0.6,
   voiceInput: false, // experimental: reconocedor de Windows (calidad limitada en español)
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
-  sync: { enabled: false, serverUrl: '' },
+  sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', lastSyncAt: null, lastError: null },
 };
 
 const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions'];
@@ -172,6 +172,28 @@ class Store extends EventEmitter {
       return this.update('task', id, { done: true, doneAt: new Date().toISOString(), completions });
     }
     return this.update('task', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() });
+  }
+
+  /** Aplica cambios recibidos del servidor (gana el más reciente). No toca updatedAt. */
+  applyRemote(changes) {
+    let n = 0;
+    for (const { kind, item } of changes || []) {
+      if ((kind !== 'task' && kind !== 'event') || !item || typeof item.id !== 'string') continue;
+      const coll = this.collection(kind);
+      const local = coll.find((x) => x.id === item.id);
+      if (!local) { coll.push({ ...item }); n += 1; continue; }
+      if (item.updatedAt > local.updatedAt) {
+        // los avisos ya mostrados en este equipo no se pierden
+        const keep = kind === 'task'
+          ? (local.notifiedFor && local.notifiedFor === item.due ? { notifiedFor: local.notifiedFor } : {})
+          : { notified: local.notified || [] };
+        Object.keys(local).forEach((k) => delete local[k]);
+        Object.assign(local, item, keep);
+        n += 1;
+      }
+    }
+    if (n) this.changed('remote');
+    return n;
   }
 
   setSettings(patch) {

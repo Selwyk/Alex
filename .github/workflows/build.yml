@@ -19,6 +19,17 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npm test
+      - name: Pruebas del servidor
+        run: npm test
+        working-directory: server
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen del servidor
+        run: docker build -t alex-server server
 
   windows:
     needs: test
