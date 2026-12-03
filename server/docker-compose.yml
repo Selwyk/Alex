@@ -1,0 +1,13 @@
+services:
+  alex-server:
+    build: .
+    container_name: alex-server
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      # Nombres o IPs con los que la app llegará al servidor (van en el certificado HTTPS)
+      ALEX_HOSTNAMES: "localhost,192.168.1.50,alex.lan"
+      TZ: "Europe/Madrid"
+    volumes:
+      - ./data:/data

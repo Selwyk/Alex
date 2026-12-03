@@ -36,6 +36,14 @@ contextBridge.exposeInMainWorld('alex', {
     test: invoke('alerts:test'),
     onChange: on('alerts:changed'),
   },
+  sync: {
+    status: invoke('sync:status'),
+    check: invoke('sync:check'),
+    login: invoke('sync:login'),
+    logout: invoke('sync:logout'),
+    now: invoke('sync:now'),
+    onStatus: on('sync:status'),
+  },
   // órdenes
   preview: invoke('command:preview'),
   run: invoke('command:run'),

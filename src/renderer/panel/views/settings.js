@@ -18,6 +18,71 @@
       </label>`;
   }
 
+  // ---- servidor del HomeLab
+  let pending = null; // { serverUrl, fingerprint } tras comprobar el servidor
+  let syncStatus = {};
+
+  function renderSync(box) {
+    if (!box) return;
+    const st = syncStatus;
+    const du = AlexShared.dateutil;
+    if (st.connected) {
+      box.innerHTML = `
+        <div class="sync-head">${icon('cloud')}<div><b>Conectado a tu servidor</b>
+          <small>${esc(st.username)} · ${esc(st.serverUrl)}</small></div></div>
+        <p class="small ${st.lastError ? 'danger-text' : 'muted'}">${st.running ? 'Sincronizando…' : st.lastError ? esc(st.lastError) : st.lastSyncAt ? `Última sincronización: ${esc(du.shortWhen(du.toLocalString(new Date(st.lastSyncAt))))}` : 'Pendiente'}</p>
+        <div class="row-btns"><button class="btn small" data-sync="now">Sincronizar ahora</button><button class="btn small ghost" data-sync="logout">Desconectar</button></div>`;
+    } else if (pending) {
+      box.innerHTML = `
+        <div class="sync-head">${icon('cloud')}<div><b>Servidor encontrado</b><small>${esc(pending.serverUrl)}</small></div></div>
+        <p class="small muted">Comprueba que esta huella coincide con la que muestra el servidor al arrancar (o con <code>node src/cli.js fingerprint</code>):</p>
+        <p class="fingerprint">${esc(pending.fingerprint || 'sin HTTPS')}</p>
+        <form class="sync-form" data-sync-login autocomplete="off">
+          <input name="username" placeholder="Usuario" required value="${esc(st.username || '')}" />
+          <input name="password" type="password" placeholder="Contraseña" required />
+          <input name="code" placeholder="Código de 6 dígitos" inputmode="numeric" maxlength="6" required />
+          <button class="btn small primary" type="submit">Conectar</button>
+          <button class="btn small ghost" type="button" data-sync="cancel">Cancelar</button>
+        </form>`;
+    } else {
+      box.innerHTML = `
+        <div class="sync-head">${icon('cloud')}<div><b>Servidor del HomeLab</b><small>Sincroniza tus datos con tu servidor para usarlos en otros equipos y el móvil</small></div></div>
+        ${st.lastError ? `<p class="small danger-text">${esc(st.lastError)}</p>` : ''}
+        <form class="sync-form" data-sync-check autocomplete="off">
+          <input name="url" placeholder="https://192.168.1.50:8443" required value="${esc(st.serverUrl || '')}" />
+          <button class="btn small" type="submit">Comprobar</button>
+        </form>`;
+    }
+    const clean = (err) => esc(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    const f1 = box.querySelector('[data-sync-check]');
+    if (f1) f1.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { pending = await window.alex.sync.check(f1.url.value); renderSync(box); }
+      catch (err) { UI.toast(clean(err), { kind: 'info' }); }
+    });
+    const f2 = box.querySelector('[data-sync-login]');
+    if (f2) f2.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await window.alex.sync.login({ ...pending, username: f2.username.value.trim(), password: f2.password.value, code: f2.code.value.trim() });
+        pending = null;
+        UI.toast('Conectado. Tus datos se sincronizan con el servidor.');
+        window.Panel.avatar.setExpression('proud', 2000);
+      } catch (err) { UI.toast(clean(err), { kind: 'info' }); }
+      syncStatus = await window.alex.sync.status();
+      renderSync(box);
+    });
+    box.querySelectorAll('[data-sync]').forEach((b) => b.addEventListener('click', async () => {
+      const a = b.dataset.sync;
+      if (a === 'cancel') { pending = null; renderSync(box); return; }
+      if (a === 'now') window.alex.sync.now();
+      if (a === 'logout') { await window.alex.sync.logout(); }
+    }));
+  }
+
+  window.alex.sync.onStatus((st) => { syncStatus = st; renderSync(document.getElementById('sync-box')); });
+  window.alex.sync.status().then((st) => { syncStatus = st; });
+
   window.Views.ajustes = {
     title: () => 'Ajustes',
     sub: () => 'Alex a tu manera',
@@ -119,14 +184,12 @@
               <button class="btn small" data-action="open-folder">Abrir carpeta</button>
               <button class="btn small" data-action="export">Exportar copia</button>
             </div>
-            <div class="setting disabled">
-              <span class="setting-text"><span>${icon('cloud')} Servidor del HomeLab</span><small>Sincronización con tu servidor (próximamente)</small></span>
-              <span class="tag">Pronto</span>
-            </div>
+            <div id="sync-box" class="sync-box"></div>
           </section>
           <p class="muted small center" id="version"></p>
         </div>`;
 
+      renderSync(root.querySelector('#sync-box'));
       root.querySelectorAll('.expr-face').forEach((n) => {
         const f = AlexFace.create(n, { tilt: false });
         f.setBaseExpression(n.dataset.face);

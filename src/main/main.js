@@ -13,6 +13,7 @@ const {
 const { Store } = require('./store');
 const { Calendars, normalizeUrl } = require('./calendars');
 const { Alerts } = require('./alerts');
+const { Sync } = require('./sync');
 const speech = require('./speech');
 const { parse } = require('../shared/parser');
 const du = require('../shared/dateutil');
@@ -39,6 +40,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // 
 let store;
 let calendars;
 let alerts;
+let sync;
 let mascot = null;
 let panel = null;
 let tray = null;
@@ -403,6 +405,13 @@ function registerIpc() {
     applySettings({ externalCalendars: (store.settings.externalCalendars || []).filter((c) => c.id !== id) });
     calendars.refreshAll();
   });
+  // servidor del HomeLab
+  ipcMain.handle('sync:status', () => sync.status());
+  ipcMain.handle('sync:check', (_e, url) => sync.check(url));
+  ipcMain.handle('sync:login', (_e, data) => sync.login(data));
+  ipcMain.handle('sync:logout', () => sync.logout());
+  ipcMain.handle('sync:now', () => sync.run());
+
   ipcMain.handle('calendars:refresh', (_e, id) => (id ? calendars.refresh(id) : calendars.refreshAll()));
 
   ipcMain.handle('task:create', (_e, data) => store.create('task', data));
@@ -495,6 +504,8 @@ app.whenReady().then(() => {
   alerts.on('change', onAlertsChanged);
   calendars = new Calendars(store, app.getPath('userData'), pushData);
   calendars.start();
+  sync = new Sync(store, (st) => send(panel, 'sync:status', st));
+  sync.start();
 
   registerIpc();
   createMascot();
