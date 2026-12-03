@@ -1,0 +1,526 @@
+/*
+ * Proceso principal de Alex.
+ *
+ * Dos ventanas:
+ *   - mascota: pequeña, transparente, sin marco; se arrastra y sigue el cursor con los ojos.
+ *   - panel:   la aplicación; aparece "creciendo" desde la posición de la mascota.
+ */
+const path = require('path');
+const fs = require('fs');
+const {
+  app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, Notification, shell, dialog, globalShortcut,
+} = require('electron');
+const { Store } = require('./store');
+const { Calendars, normalizeUrl } = require('./calendars');
+const { Alerts } = require('./alerts');
+const speech = require('./speech');
+const { parse } = require('../shared/parser');
+const du = require('../shared/dateutil');
+const rec = require('../shared/recurrence');
+
+const MASCOT_SIZE = 120;
+const PANEL_W = 1040;
+const PANEL_H = 680;
+const ROOT = path.join(__dirname, '..');
+
+// carpeta de datos alternativa (pruebas / capturas)
+if (process.env.ALEX_USER_DATA) app.setPath('userData', process.env.ALEX_USER_DATA);
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => openPanel());
+}
+
+app.setAppUserModelId('com.selwyk.alex');
+app.commandLine.appendSwitch('lang', 'es-ES');
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // la alarma suena sin interacción previa // selectores de fecha y textos del sistema en español
+
+let store;
+let calendars;
+let alerts;
+let mascot = null;
+let panel = null;
+let tray = null;
+let panelOpen = false;
+let panelPinned = false;
+let quitting = false;
+let drag = null;
+let hoverSince = 0;
+let hoverArmed = true; // tras cerrar el panel, hay que sacar el cursor de Alex antes de que vuelva a abrirse
+let lastCursor = { x: -1, y: -1 };
+let lastMove = Date.now();
+let idleState = 'awake';
+
+// ------------------------------------------------------------------ utilidades
+function iconPath(name = 'icon.png') {
+  const p = path.join(ROOT, '..', 'build', name);
+  return fs.existsSync(p) ? p : null;
+}
+
+function send(win, channel, payload) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+function mascotSize() {
+  return Math.round(MASCOT_SIZE * (store.settings.mascotScale || 1));
+}
+
+// ------------------------------------------------------------------ mascota
+function defaultMascotPosition() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { x: Math.round(wa.x + wa.width / 2 - mascotSize() / 2), y: wa.y + 8 };
+}
+
+function validPosition(pos) {
+  if (!pos) return null;
+  const size = mascotSize();
+  const d = screen.getDisplayMatching({ x: pos.x, y: pos.y, width: size, height: size });
+  const wa = d.workArea;
+  return { x: clamp(pos.x, wa.x - size / 3, wa.x + wa.width - (2 * size) / 3), y: clamp(pos.y, wa.y, wa.y + wa.height - size / 2) };
+}
+
+function createMascot() {
+  const pos = validPosition(store.settings.mascotPosition) || defaultMascotPosition();
+  const size = mascotSize();
+  mascot = new BrowserWindow({
+    x: Math.round(pos.x), y: Math.round(pos.y), width: size, height: size,
+    transparent: true, frame: false, resizable: false, maximizable: false, minimizable: false,
+    fullscreenable: false, skipTaskbar: true, hasShadow: false, focusable: false, show: false,
+    alwaysOnTop: !!store.settings.alwaysOnTop, title: 'Alex',
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(ROOT, 'preload', 'mascot.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  if (store.settings.alwaysOnTop) mascot.setAlwaysOnTop(true, 'floating');
+  mascot.loadFile(path.join(ROOT, 'renderer', 'mascot', 'mascot.html'));
+  mascot.once('ready-to-show', () => {
+    if (store.settings.showMascot) mascot.showInactive();
+    sendTheme(mascot);
+  });
+  mascot.on('closed', () => { mascot = null; });
+}
+
+function mascotCenter() {
+  if (!mascot) return defaultMascotPosition();
+  const b = mascot.getBounds();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+function mascotExpression(name, ms) {
+  send(mascot, 'mascot:expression', { name, ms });
+  send(panel, 'mascot:expression', { name, ms });
+}
+
+/* Un único temporizador lee el cursor: mueve los ojos, detecta "pasar por encima" y el arrastre. */
+function startCursorLoop() {
+  setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    const moved = p.x !== lastCursor.x || p.y !== lastCursor.y;
+    if (moved) { lastMove = Date.now(); lastCursor = p; }
+
+    if (drag && mascot) {
+      const nx = Math.round(p.x - drag.offsetX);
+      const ny = Math.round(p.y - drag.offsetY);
+      const dist = Math.hypot(p.x - drag.startX, p.y - drag.startY);
+      if (dist > 3) drag.moved = true;
+      const now = Date.now();
+      const v = Math.hypot(p.x - drag.lastX, p.y - drag.lastY) / Math.max(1, now - drag.lastT);
+      drag.maxSpeed = Math.max(drag.maxSpeed, v);
+      drag.lastX = p.x; drag.lastY = p.y; drag.lastT = now;
+      if (drag.moved) mascot.setPosition(nx, ny);
+    }
+
+    if (mascot && mascot.isVisible()) {
+      const c = mascotCenter();
+      if (moved) send(mascot, 'cursor', { dx: p.x - c.x, dy: p.y - c.y });
+
+      // pasar el cursor por encima abre el panel
+      const b = mascot.getBounds();
+      const pad = b.width * 0.18;
+      const inside = p.x >= b.x + pad && p.x <= b.x + b.width - pad && p.y >= b.y + pad && p.y <= b.y + b.height - pad / 2;
+      if (!inside) hoverArmed = true;
+      if (inside && !drag && hoverArmed) {
+        if (!hoverSince) { hoverSince = Date.now(); send(mascot, 'mascot:hover', true); }
+        else if (store.settings.openOnHover && Date.now() - hoverSince > store.settings.hoverDelay && !panelOpen) {
+          hoverSince = 0;
+          openPanel();
+        }
+      } else if (hoverSince) {
+        hoverSince = 0;
+        send(mascot, 'mascot:hover', false);
+      }
+    }
+
+    if (panelOpen && panel && moved) {
+      const b = panel.getBounds();
+      send(panel, 'cursor', { x: p.x - b.x, y: p.y - b.y });
+    }
+
+    // si nadie mueve el ratón en 3 minutos, Alex se duerme
+    const idle = Date.now() - lastMove > 180000;
+    if (idle && idleState === 'awake') { idleState = 'asleep'; send(mascot, 'mascot:sleep', true); }
+    if (!idle && idleState === 'asleep') { idleState = 'awake'; send(mascot, 'mascot:sleep', false); }
+  }, 30);
+}
+
+// ------------------------------------------------------------------ panel
+function createPanel() {
+  panel = new BrowserWindow({
+    width: PANEL_W, height: PANEL_H, show: false, frame: false, transparent: true, resizable: false,
+    maximizable: false, fullscreenable: false, skipTaskbar: true, hasShadow: false, title: 'Alex',
+    backgroundColor: '#00000000', icon: iconPath() || undefined,
+    webPreferences: { preload: path.join(ROOT, 'preload', 'panel.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  panel.loadFile(path.join(ROOT, 'renderer', 'panel', 'panel.html'));
+  panel.on('blur', () => {
+    if (panelOpen && store.settings.closeOnBlur && !panelPinned) closePanel();
+  });
+  panel.on('close', (e) => {
+    if (!quitting) { e.preventDefault(); closePanel(); }
+  });
+  panel.on('closed', () => { panel = null; });
+}
+
+/*
+ * Coloca el panel en la misma pantalla que la mascota, de forma que la mascota quede
+ * en la misma posición relativa dentro del panel (si está arriba a la derecha de la pantalla,
+ * el panel crece desde su esquina superior derecha).
+ */
+function panelBoundsFor(center) {
+  const d = screen.getDisplayNearestPoint({ x: Math.round(center.x), y: Math.round(center.y) });
+  const wa = d.workArea;
+  const w = Math.min(PANEL_W, wa.width - 16);
+  const h = Math.min(PANEL_H, wa.height - 16);
+  const rx = clamp((center.x - wa.x) / wa.width, 0, 1);
+  const ry = clamp((center.y - wa.y) / wa.height, 0, 1);
+  const x = Math.round(clamp(center.x - w * rx, wa.x + 8, wa.x + wa.width - w - 8));
+  const y = Math.round(clamp(center.y - h * ry, wa.y + 8, wa.y + wa.height - h - 8));
+  return { x, y, width: w, height: h };
+}
+
+function openPanel() {
+  if (!panel) createPanel();
+  if (panelOpen) { panel.focus(); return; }
+  panelOpen = true;
+  const c = mascotCenter();
+  const b = panelBoundsFor(c);
+  panel.setBounds(b);
+  panel.setAlwaysOnTop(!!store.settings.alwaysOnTop, 'floating');
+  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height });
+  // un instante para que el panel pinte su estado inicial (encogido) antes de mostrarse
+  setTimeout(() => {
+    if (!panelOpen || !panel) return;
+    panel.show();
+    panel.focus();
+    if (mascot) mascot.hide();
+  }, 40);
+}
+
+function closePanel() {
+  if (!panelOpen || !panel) return;
+  panelOpen = false;
+  panelPinned = false;
+  send(panel, 'panel:close');
+  // el panel anima el cierre y luego llama a panel:hidden; por si acaso, un respaldo
+  clearTimeout(closePanel.fallback);
+  closePanel.fallback = setTimeout(finishClose, 600);
+}
+
+function finishClose() {
+  clearTimeout(closePanel.fallback);
+  hoverArmed = false;
+  if (panel && !panelOpen) panel.hide();
+  if (mascot && store.settings.showMascot && !panelOpen) {
+    mascot.showInactive();
+    mascotExpression('wink', 1400);
+  }
+}
+
+// ------------------------------------------------------------------ bandeja del sistema
+function buildTrayMenu() {
+  return Menu.buildFromTemplate([
+    { label: 'Abrir Alex', click: () => openPanel() },
+    { type: 'separator' },
+    { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
+    { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
+    { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
+    { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); mascot && mascot.setPosition(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
+    { type: 'separator' },
+    { label: 'Salir de Alex', click: () => { quitting = true; app.quit(); } },
+  ]);
+}
+
+function createTray() {
+  const p = iconPath('tray.png') || iconPath();
+  const img = p ? nativeImage.createFromPath(p).resize({ width: 16, height: 16 }) : nativeImage.createEmpty();
+  tray = new Tray(img);
+  tray.setToolTip('Alex');
+  tray.setContextMenu(buildTrayMenu());
+  tray.on('click', () => (panelOpen ? closePanel() : openPanel()));
+}
+
+// ------------------------------------------------------------------ ajustes
+function applySettings(patch) {
+  const s = store.setSettings(patch);
+  if ('alwaysOnTop' in patch) {
+    if (mascot) mascot.setAlwaysOnTop(!!s.alwaysOnTop, 'floating');
+    if (panel) panel.setAlwaysOnTop(!!s.alwaysOnTop, 'floating');
+  }
+  if ('showMascot' in patch && mascot) {
+    if (s.showMascot && !panelOpen) mascot.showInactive();
+    if (!s.showMascot) mascot.hide();
+  }
+  if ('mascotScale' in patch && mascot) {
+    const size = mascotSize();
+    const b = mascot.getBounds();
+    mascot.setBounds({ x: b.x, y: b.y, width: size, height: size });
+  }
+  if ('launchAtLogin' in patch && app.isPackaged) {
+    app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin });
+  }
+  if ('theme' in patch || 'customThemes' in patch) sendTheme(mascot);
+  if (tray) tray.setContextMenu(buildTrayMenu());
+  send(panel, 'settings:changed', s);
+  return s;
+}
+
+function sendTheme(win) {
+  send(win, 'theme', { theme: store.settings.theme, customThemes: store.settings.customThemes });
+}
+
+// ------------------------------------------------------------------ recordatorios y avisos
+/* Canal de escritorio: notificación de Windows + alarma sonora y cara de aviso en la mascota. */
+function desktopChannel() {
+  const shown = new Map();
+  return {
+    id: 'desktop',
+    name: 'Escritorio',
+    enabled: () => true,
+    send(alert) {
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: alert.title, body: alert.body, icon: iconPath() || undefined, silent: true, timeoutType: 'never' });
+        n.on('click', () => openPanel());
+        n.show();
+        shown.set(alert.key, n);
+      }
+      if (store.settings.alarmSound) send(mascot, 'mascot:alarm', { volume: store.settings.alarmVolume });
+    },
+    clear(key) {
+      const n = shown.get(key);
+      if (n) { n.close(); shown.delete(key); }
+    },
+  };
+}
+
+function checkReminders() {
+  const now = new Date();
+  let dirty = false;
+  alerts.tick(now);
+  for (const t of store.data.tasks) {
+    if (t.deletedAt || t.done || !t.remind || !t.due || !du.hasTime(t.due)) continue;
+    if (t.notifiedFor === t.due) continue;
+    const when = du.parseLocal(t.due);
+    if (when <= now && now - when < 6 * 3600000) {
+      alerts.fire({ key: `task:${t.id}:${t.due}`, kind: 'task', itemId: t.id, title: 'Alex te recuerda', body: t.title, when: t.due });
+      t.notifiedFor = t.due;
+      dirty = true;
+    } else if (now - when >= 6 * 3600000) {
+      t.notifiedFor = t.due; // muy antigua: no avisar al arrancar
+      dirty = true;
+    }
+  }
+  const horizon = new Date(now.getTime() + 2 * 86400000);
+  for (const e of store.data.events) {
+    if (e.deletedAt || e.allDay || !e.start || e.reminderMinutes == null || e.reminderMinutes < 0) continue;
+    const lead = e.reminderMinutes * 60000;
+    const occ = rec.occurrences(e.start, e.recurrence, new Date(now.getTime() - 3600000), horizon);
+    for (const o of occ) {
+      const key = du.toLocalString(o);
+      e.notified = Array.isArray(e.notified) ? e.notified : [];
+      if (e.notified.includes(key)) continue;
+      if (o.getTime() - lead <= now.getTime() && o.getTime() + 15 * 60000 > now.getTime()) {
+        const mins = Math.round((o - now) / 60000);
+        alerts.fire({
+          key: `event:${e.id}:${key}`, kind: 'event', itemId: e.id, title: e.title, when: key,
+          body: mins > 0 ? `Empieza en ${mins} min (${du.formatTime(o)})${e.location ? ` · ${e.location}` : ''}` : `Empieza ahora (${du.formatTime(o)})`,
+        });
+        e.notified = [...e.notified.slice(-20), key];
+        dirty = true;
+      }
+    }
+  }
+  if (dirty) store.save();
+}
+
+function onAlertsChanged(list) {
+  send(mascot, 'mascot:alerts', list.length);
+  send(panel, 'alerts:changed', list);
+  if (list.length && mascot && !panelOpen && store.settings.showMascot) mascot.showInactive();
+}
+
+// ------------------------------------------------------------------ IPC
+function snapshot() {
+  return { ...store.snapshot(), external: calendars ? calendars.events() : [], calendarStatus: calendars ? calendars.status() : {} };
+}
+
+function pushData() {
+  send(panel, 'data:changed', snapshot());
+}
+
+function registerIpc() {
+  ipcMain.handle('data:get', () => snapshot());
+
+  // avisos activos
+  ipcMain.handle('alerts:get', () => alerts.list());
+  ipcMain.handle('alerts:resolve', (_e, key, action) => {
+    const a = alerts.resolve(key, action);
+    if (a && action === 'done' && a.kind === 'task') {
+      const t = store.data.tasks.find((x) => x.id === a.itemId && !x.deletedAt);
+      if (t && !t.done) store.toggleTask(t.id);
+      mascotExpression('happy', 1600);
+    }
+    return a;
+  });
+  ipcMain.handle('alerts:test', () => alerts.fire({ key: `test:${Date.now()}`, kind: 'test', title: 'Prueba de aviso', body: 'Así te avisará Alex' }));
+
+  // calendarios externos (solo lectura)
+  ipcMain.handle('calendars:add', (_e, { name, url, color }) => {
+    normalizeUrl(url); // lanza un error legible si la dirección no vale
+    const cal = { id: require('crypto').randomUUID(), name: String(name || '').trim().slice(0, 60) || 'Calendario', url: String(url).trim(), color: color || '#7cc4ff', enabled: true };
+    applySettings({ externalCalendars: [...(store.settings.externalCalendars || []), cal] });
+    calendars.refresh(cal.id);
+    return cal;
+  });
+  ipcMain.handle('calendars:update', (_e, id, patch) => {
+    const list = (store.settings.externalCalendars || []).map((c) => (c.id === id ? { ...c, ...patch, id } : c));
+    applySettings({ externalCalendars: list });
+    if (patch.url || patch.enabled) calendars.refresh(id);
+    else pushData();
+  });
+  ipcMain.handle('calendars:remove', (_e, id) => {
+    applySettings({ externalCalendars: (store.settings.externalCalendars || []).filter((c) => c.id !== id) });
+    calendars.refreshAll();
+  });
+  ipcMain.handle('calendars:refresh', (_e, id) => (id ? calendars.refresh(id) : calendars.refreshAll()));
+
+  ipcMain.handle('task:create', (_e, data) => store.create('task', data));
+  ipcMain.handle('task:update', (_e, id, patch) => store.update('task', id, patch));
+  ipcMain.handle('task:toggle', (_e, id) => {
+    const t = store.toggleTask(id);
+    if (t) mascotExpression(t.done || t.completions ? 'happy' : 'normal', 1600);
+    return t;
+  });
+  ipcMain.handle('task:delete', (_e, id) => store.remove('task', id));
+  ipcMain.handle('event:create', (_e, data) => store.create('event', data));
+  ipcMain.handle('event:update', (_e, id, patch) => store.update('event', id, patch));
+  ipcMain.handle('event:delete', (_e, id) => store.remove('event', id));
+  ipcMain.handle('item:restore', (_e, kind, id) => store.restore(kind, id));
+
+  ipcMain.handle('command:preview', (_e, text) => parse(text));
+  ipcMain.handle('command:run', (_e, text) => {
+    const r = parse(text);
+    if (/^(Tarea|Evento)$/.test(r.title) && !r.start) return { parsed: r, item: null }; // no hay nada que apuntar
+    let item;
+    if (r.kind === 'event') {
+      item = store.create('event', { title: r.title, start: r.start || du.toDateKey(new Date()), end: r.end, allDay: r.allDay || !r.start, recurrence: r.recurrence });
+    } else {
+      item = store.create('task', { title: r.title, due: r.start, remind: r.remind, recurrence: r.recurrence });
+    }
+    mascotExpression('happy', 2200);
+    return { parsed: r, item };
+  });
+
+  ipcMain.handle('settings:get', () => store.settings);
+  ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
+
+  ipcMain.handle('speech:listen', () => speech.listen((status) => send(panel, 'speech:status', status)));
+  ipcMain.handle('speech:stop', () => speech.stop());
+
+  ipcMain.handle('app:open-data-folder', () => shell.showItemInFolder(store.file));
+  ipcMain.handle('app:export', async () => {
+    const res = await dialog.showSaveDialog(panel, {
+      title: 'Exportar datos de Alex', defaultPath: `alex-copia-${du.toDateKey(new Date())}.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return false;
+    fs.writeFileSync(res.filePath, store.exportJSON(), 'utf8');
+    return res.filePath;
+  });
+  ipcMain.handle('app:quit', () => { quitting = true; app.quit(); });
+  ipcMain.handle('app:version', () => app.getVersion());
+
+  ipcMain.on('panel:hidden', () => finishClose());
+  ipcMain.on('panel:close', () => closePanel());
+  ipcMain.on('panel:pin', (_e, pinned) => { panelPinned = !!pinned; });
+  ipcMain.on('panel:open', () => openPanel());
+
+  ipcMain.on('mascot:drag-start', (_e, { offsetX, offsetY }) => {
+    const p = screen.getCursorScreenPoint();
+    drag = { offsetX, offsetY, startX: p.x, startY: p.y, lastX: p.x, lastY: p.y, lastT: Date.now(), moved: false, maxSpeed: 0 };
+    hoverSince = 0;
+  });
+  ipcMain.on('mascot:drag-end', () => {
+    if (!drag || !mascot) { drag = null; return; }
+    const d = drag;
+    drag = null;
+    if (!d.moved) { openPanel(); return; }
+    const b = mascot.getBounds();
+    const pos = validPosition({ x: b.x, y: b.y });
+    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+    store.setSettings({ mascotPosition: pos });
+    // si lo has zarandeado, se marea
+    mascotExpression(d.maxSpeed > 3 ? 'dizzy' : 'happy', d.maxSpeed > 3 ? 2600 : 1200);
+  });
+  ipcMain.on('mascot:context-menu', () => {
+    const menu = Menu.buildFromTemplate([
+      { label: 'Abrir Alex', click: () => openPanel() },
+      { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
+      { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
+      { label: 'Ocultar mascota', click: () => applySettings({ showMascot: false }) },
+      { type: 'separator' },
+      { label: 'Salir de Alex', click: () => { quitting = true; app.quit(); } },
+    ]);
+    menu.popup({ window: mascot });
+  });
+}
+
+// ------------------------------------------------------------------ arranque
+app.whenReady().then(() => {
+  store = new Store(app.getPath('userData'));
+  store.on('change', pushData);
+  alerts = new Alerts(store);
+  alerts.registerChannel(desktopChannel());
+  alerts.on('change', onAlertsChanged);
+  calendars = new Calendars(store, app.getPath('userData'), pushData);
+  calendars.start();
+
+  registerIpc();
+  createMascot();
+  createPanel();
+  createTray();
+  startCursorLoop();
+
+  checkReminders();
+  setInterval(checkReminders, 20000);
+
+  globalShortcut.register('CommandOrControl+Alt+A', () => (panelOpen ? closePanel() : openPanel()));
+
+  screen.on('display-removed', () => {
+    if (!mascot) return;
+    const pos = validPosition(store.settings.mascotPosition) || defaultMascotPosition();
+    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+  });
+
+  if (process.argv.includes('--open')) setTimeout(openPanel, 800);
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  speech.stop();
+  if (store) store.save(true);
+});
+
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => { /* Alex sigue en la bandeja */ });

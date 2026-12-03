@@ -1,0 +1,220 @@
+/* Ventana de edición de tareas y eventos. */
+(function () {
+  'use strict';
+  const du = AlexShared.dateutil;
+  const { esc, icon } = UI;
+
+  const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  const WD_LETTER = { 1: 'L', 2: 'M', 3: 'X', 4: 'J', 5: 'V', 6: 'S', 0: 'D' };
+
+  function recurrenceFields(rule, startKey) {
+    const startDay = startKey ? du.parseLocal(startKey).getDay() : new Date().getDay();
+    let mode = 'none';
+    if (rule) {
+      if (rule.freq === 'daily') mode = 'daily';
+      else if (rule.freq === 'weekly') {
+        const d = rule.byWeekday || [];
+        mode = d.length === 5 && [1, 2, 3, 4, 5].every((x) => d.includes(x)) ? 'weekdays' : 'weekly';
+      } else mode = rule.freq;
+    }
+    const days = rule && rule.byWeekday ? rule.byWeekday : [startDay];
+    const endMode = rule && rule.count ? 'count' : rule && rule.until ? 'until' : 'never';
+    return `
+      <div class="field">
+        <label>Repetir</label>
+        <select name="rmode">
+          ${[['none', 'No se repite'], ['daily', 'Cada día'], ['weekly', 'Cada semana'], ['weekdays', 'De lunes a viernes'], ['monthly', 'Cada mes'], ['yearly', 'Cada año']]
+            .map(([v, l]) => `<option value="${v}" ${v === mode ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field rec-extra rec-interval">
+        <label>Cada</label>
+        <input type="number" name="rinterval" min="1" max="99" value="${(rule && rule.interval) || 1}" />
+      </div>
+      <div class="field wide rec-extra rec-days">
+        <label>Días</label>
+        <div class="weekday-picker">
+          ${WD_ORDER.map((d) => `<label class="wd"><input type="checkbox" name="rday" value="${d}" ${days.includes(d) ? 'checked' : ''}/><span>${WD_LETTER[d]}</span></label>`).join('')}
+        </div>
+      </div>
+      <div class="field rec-extra">
+        <label>Termina</label>
+        <select name="rend">
+          <option value="never" ${endMode === 'never' ? 'selected' : ''}>Nunca</option>
+          <option value="until" ${endMode === 'until' ? 'selected' : ''}>El día…</option>
+          <option value="count" ${endMode === 'count' ? 'selected' : ''}>Tras… veces</option>
+        </select>
+      </div>
+      <div class="field rec-extra rec-until"><label>Hasta</label><input type="date" name="runtil" value="${(rule && rule.until) || ''}" /></div>
+      <div class="field rec-extra rec-count"><label>Veces</label><input type="number" min="1" max="999" name="rcount" value="${(rule && rule.count) || 4}" /></div>`;
+  }
+
+  function readRecurrence(form) {
+    const mode = form.rmode.value;
+    if (mode === 'none') return null;
+    const rule = { freq: mode === 'weekdays' ? 'weekly' : mode, interval: Math.max(1, parseInt(form.rinterval.value, 10) || 1) };
+    if (mode === 'weekdays') { rule.byWeekday = [1, 2, 3, 4, 5]; rule.interval = 1; }
+    if (mode === 'weekly') {
+      rule.byWeekday = [...form.querySelectorAll('input[name=rday]:checked')].map((i) => +i.value);
+      if (!rule.byWeekday.length) delete rule.byWeekday;
+    }
+    if (form.rend.value === 'until' && form.runtil.value) rule.until = form.runtil.value;
+    if (form.rend.value === 'count') rule.count = Math.max(1, parseInt(form.rcount.value, 10) || 1);
+    return rule;
+  }
+
+  function syncRecurrenceUI(form) {
+    const mode = form.rmode.value;
+    form.querySelectorAll('.rec-extra').forEach((n) => { n.hidden = mode === 'none'; });
+    form.querySelector('.rec-days').hidden = mode !== 'weekly';
+    form.querySelector('.rec-interval').hidden = mode === 'none' || mode === 'weekdays';
+    form.querySelector('.rec-until').hidden = mode === 'none' || form.rend.value !== 'until';
+    form.querySelector('.rec-count').hidden = mode === 'none' || form.rend.value !== 'count';
+  }
+
+  function open({ title, body, onSave, onDelete }) {
+    const root = document.getElementById('modal-root');
+    root.innerHTML = `
+      <div class="modal-backdrop">
+        <form class="modal" autocomplete="off">
+          <div class="modal-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-close>${icon('x')}</button></div>
+          <div class="modal-body">${body}</div>
+          <div class="modal-foot">
+            ${onDelete ? `<button type="button" class="btn danger-ghost" data-delete>${icon('trash')}Eliminar</button>` : ''}
+            <span class="grow"></span>
+            <button type="button" class="btn ghost" data-close>Cancelar</button>
+            <button type="submit" class="btn primary">Guardar</button>
+          </div>
+        </form>
+      </div>`;
+    const backdrop = root.firstElementChild;
+    const form = backdrop.querySelector('form');
+    const close = () => { backdrop.classList.add('leaving'); setTimeout(() => { root.innerHTML = ''; }, 160); window.Panel.setModalOpen(false); };
+    window.Panel.setModalOpen(true);
+    backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(); });
+    form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
+    form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    if (onDelete) form.querySelector('[data-delete]').addEventListener('click', async () => { await onDelete(); close(); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ok = await onSave(form);
+      if (ok !== false) close();
+    });
+    if (form.rmode) {
+      const upd = () => syncRecurrenceUI(form);
+      form.rmode.addEventListener('change', upd);
+      form.rend.addEventListener('change', upd);
+      upd();
+    }
+    setTimeout(() => { const f = form.querySelector('input[name=title]'); if (f) { f.focus(); f.select(); } }, 30);
+    return form;
+  }
+
+  function splitWhen(value) {
+    if (!value) return { date: '', time: '' };
+    return { date: value.slice(0, 10), time: du.hasTime(value) ? value.slice(11, 16) : '' };
+  }
+
+  function openTask(task, defaults = {}) {
+    const t = task || { title: '', notes: '', due: defaults.due || null, remind: true, recurrence: null };
+    const w = splitWhen(t.due);
+    open({
+      title: task ? 'Editar tarea' : 'Nueva tarea',
+      body: `
+        <div class="field wide"><label>Tarea</label><input name="title" required maxlength="300" value="${esc(t.title)}" placeholder="¿Qué hay que hacer?" /></div>
+        <div class="field"><label>Fecha</label><input type="date" name="date" value="${w.date}" /></div>
+        <div class="field"><label>Hora</label><input type="time" name="time" value="${w.time}" /></div>
+        <label class="toggle wide"><input type="checkbox" name="remind" ${t.remind ? 'checked' : ''}/><span class="switch"></span>Avisarme a esa hora</label>
+        ${recurrenceFields(t.recurrence, w.date)}
+        <div class="field wide"><label>Notas</label><textarea name="notes" rows="3" placeholder="Opcional">${esc(t.notes || '')}</textarea></div>`,
+      onSave: async (f) => {
+        const due = f.date.value ? (f.time.value ? `${f.date.value}T${f.time.value}` : f.date.value) : null;
+        const data = { title: f.title.value.trim(), notes: f.notes.value, due, remind: f.remind.checked, recurrence: due ? readRecurrence(f) : null };
+        if (!data.title) return false;
+        if (task) await window.alex.tasks.update(task.id, data);
+        else await window.alex.tasks.create(data);
+        UI.toast(task ? 'Tarea actualizada' : `Tarea «${esc(data.title)}» creada`);
+        return true;
+      },
+      onDelete: task ? async () => { await window.Panel.deleteWithUndo('task', task); } : null,
+    });
+  }
+
+  function openEvent(ev, defaults = {}) {
+    const e = ev || { title: '', start: defaults.start || null, end: null, allDay: false, recurrence: null, location: '', notes: '', reminderMinutes: UI.state.settings.eventReminderMinutes };
+    const s = splitWhen(e.start);
+    const en = splitWhen(e.end);
+    const defTime = s.time || '10:00';
+    open({
+      title: ev ? 'Editar evento' : 'Nuevo evento',
+      body: `
+        <div class="field wide"><label>Evento</label><input name="title" required maxlength="300" value="${esc(e.title)}" placeholder="Reunión, cita, cumpleaños…" /></div>
+        <div class="field"><label>Día</label><input type="date" name="date" required value="${s.date || du.toDateKey(new Date())}" /></div>
+        <label class="toggle"><input type="checkbox" name="allDay" ${e.allDay ? 'checked' : ''}/><span class="switch"></span>Todo el día</label>
+        <div class="field timed"><label>Empieza</label><input type="time" name="start" value="${defTime}" /></div>
+        <div class="field timed"><label>Termina</label><input type="time" name="end" value="${en.time || ''}" /></div>
+        ${recurrenceFields(e.recurrence, s.date)}
+        <div class="field"><label>Lugar</label><input name="location" value="${esc(e.location || '')}" placeholder="Opcional" /></div>
+        <div class="field"><label>Aviso</label>
+          <select name="reminder">
+            ${[[-1, 'Sin aviso'], [0, 'Al empezar'], [5, '5 min antes'], [10, '10 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [1440, '1 día antes']]
+              .map(([v, l]) => `<option value="${v}" ${(e.reminderMinutes == null ? -1 : e.reminderMinutes) === v ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field wide"><label>Notas</label><textarea name="notes" rows="2" placeholder="Opcional">${esc(e.notes || '')}</textarea></div>`,
+      onSave: async (f) => {
+        const allDay = f.allDay.checked;
+        const date = f.date.value;
+        let start = allDay ? date : `${date}T${f.start.value || '10:00'}`;
+        let end = null;
+        if (!allDay) {
+          if (f.end.value && f.end.value > f.start.value) end = `${date}T${f.end.value}`;
+          else end = du.toLocalString(new Date(du.parseLocal(start).getTime() + 3600000));
+        }
+        const rem = parseInt(f.reminder.value, 10);
+        const data = { title: f.title.value.trim(), start, end, allDay, recurrence: readRecurrence(f), location: f.location.value.trim(), notes: f.notes.value, reminderMinutes: rem < 0 ? null : rem };
+        if (!data.title) return false;
+        if (ev) await window.alex.events.update(ev.id, data);
+        else await window.alex.events.create(data);
+        UI.toast(ev ? 'Evento actualizado' : `Evento «${esc(data.title)}» creado`);
+        return true;
+      },
+      onDelete: ev ? async () => { await window.Panel.deleteWithUndo('event', ev); } : null,
+    });
+    const form = document.querySelector('#modal-root form');
+    const syncAllDay = () => form.querySelectorAll('.timed').forEach((n) => { n.hidden = form.allDay.checked; });
+    form.allDay.addEventListener('change', syncAllDay);
+    syncAllDay();
+  }
+
+  /* Evento de un calendario externo: solo se puede ver. */
+  function showExternal(ev) {
+    if (!ev) return;
+    const when = ev.allDay ? `${du.describeWhen(ev.start)} · todo el día` : `${du.describeWhen(ev.start)}${ev.end ? ` – ${du.formatTime(du.parseLocal(ev.end))}` : ''}`;
+    const root = document.getElementById('modal-root');
+    root.innerHTML = `
+      <div class="modal-backdrop">
+        <div class="modal" role="dialog">
+          <div class="modal-head"><h2>${esc(ev.title)}</h2><button type="button" class="icon-btn" data-close>${icon('x')}</button></div>
+          <div class="modal-body">
+            <div class="readonly-info">
+              <div class="ro-row"><span class="cal-dot" style="background:${esc(ev.color)}"></span><span>${esc(ev.calendarName)} · solo lectura</span></div>
+              <div class="ro-row">${icon('clock')}<span>${esc(when.replace(/^./, (c) => c.toUpperCase()))}${ev.recurrence ? ` · ${esc(AlexShared.recurrence.describe(ev.recurrence))}` : ''}</span></div>
+              ${ev.location ? `<div class="ro-row">${icon('place')}<span>${esc(ev.location)}</span></div>` : ''}
+              ${ev.notes ? `<div class="ro-notes">${esc(ev.notes)}</div>` : ''}
+            </div>
+          </div>
+          <div class="modal-foot"><span class="grow"></span><button type="button" class="btn primary" data-close>Cerrar</button></div>
+        </div>
+      </div>`;
+    const backdrop = root.firstElementChild;
+    const close = () => { root.innerHTML = ''; window.Panel.setModalOpen(false); };
+    window.Panel.setModalOpen(true);
+    backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(); });
+    backdrop.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
+    backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    backdrop.querySelector('[data-close]').focus();
+  }
+
+  window.Editor = { openTask, openEvent, showExternal };
+})();
