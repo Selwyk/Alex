@@ -1,0 +1,61 @@
+// Puente seguro entre el panel y el proceso principal.
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (channel) => (cb) => {
+  const fn = (_e, payload) => cb(payload);
+  ipcRenderer.on(channel, fn);
+  return () => ipcRenderer.removeListener(channel, fn);
+};
+const invoke = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
+
+contextBridge.exposeInMainWorld('alex', {
+  // datos
+  getData: invoke('data:get'),
+  onData: on('data:changed'),
+  tasks: {
+    create: invoke('task:create'),
+    update: invoke('task:update'),
+    toggle: invoke('task:toggle'),
+    remove: invoke('task:delete'),
+  },
+  events: {
+    create: invoke('event:create'),
+    update: invoke('event:update'),
+    remove: invoke('event:delete'),
+  },
+  restore: invoke('item:restore'),
+  calendars: {
+    add: invoke('calendars:add'),
+    update: invoke('calendars:update'),
+    remove: invoke('calendars:remove'),
+    refresh: invoke('calendars:refresh'),
+  },
+  alerts: {
+    get: invoke('alerts:get'),
+    resolve: invoke('alerts:resolve'),
+    test: invoke('alerts:test'),
+    onChange: on('alerts:changed'),
+  },
+  // órdenes
+  preview: invoke('command:preview'),
+  run: invoke('command:run'),
+  listen: invoke('speech:listen'),
+  stopListening: invoke('speech:stop'),
+  onSpeechStatus: on('speech:status'),
+  // ajustes
+  getSettings: invoke('settings:get'),
+  setSettings: invoke('settings:set'),
+  onSettings: on('settings:changed'),
+  // ventana
+  onOpen: on('panel:open'),
+  onClose: on('panel:close'),
+  onCursor: on('cursor'),
+  onExpression: on('mascot:expression'),
+  hidden: () => ipcRenderer.send('panel:hidden'),
+  close: () => ipcRenderer.send('panel:close'),
+  pin: (pinned) => ipcRenderer.send('panel:pin', pinned),
+  openDataFolder: invoke('app:open-data-folder'),
+  exportData: invoke('app:export'),
+  quit: invoke('app:quit'),
+  version: invoke('app:version'),
+});

@@ -1,0 +1,142 @@
+/* Estilos de la cara de Alex (mascota y avatar). */
+.alex-face { width: 100%; height: 100%; overflow: visible; display: block; transition: transform 0.12s ease-out; transform-style: preserve-3d; }
+.alex-face .features { transition: transform 0.1s linear; }
+.alex-face .rim { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.2; opacity: 0.5; }
+.alex-face .ground { fill: rgba(0, 0, 0, 0.28); filter: blur(1.4px); transform-origin: 50px 94px; animation: alex-ground 3.6s ease-in-out infinite; }
+.alex-face .bob { transform-origin: 50px 90px; animation: alex-breathe 3.6s ease-in-out infinite; }
+.alex-face .body { stroke: rgba(0, 0, 0, 0.16); stroke-width: 0.8; }
+.alex-face .stem { fill: none; stroke: var(--accent, #c6f432); stroke-width: 2.6; stroke-linecap: round; }
+.alex-face .leaf { fill: var(--accent, #c6f432); }
+.alex-face .leaf.small { opacity: 0.85; }
+.alex-face .sprout { transform-origin: 50px 23px; animation: alex-sprout 5s ease-in-out infinite; }
+.alex-face .cheek { fill: #ff8fa3; opacity: 0; transition: opacity 0.25s; }
+
+.alex-face .pupil { fill: #1b1b1f; }
+.alex-face .shine { fill: #fff; }
+.alex-face .pupil-move { transition: transform 0.08s linear; }
+.alex-face .pupil-shape { transform-box: fill-box; transform-origin: center; transition: transform 0.12s ease; }
+.alex-face.blink .pupil-shape { transform: scaleY(0.08); }
+
+.alex-face .arc, .alex-face .sad-arc, .alex-face .line, .alex-face .cross path, .alex-face .spiral {
+  fill: none; stroke: #1b1b1f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+}
+.alex-face .spiral { stroke-width: 1.6; }
+.alex-face .heart { fill: #ff4d6d; }
+.alex-face .brow { fill: none; stroke: #1b1b1f; stroke-width: 2.6; stroke-linecap: round; }
+.alex-face .mouth { fill: none; stroke: #1b1b1f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.alex-face .mouth.grin { fill: #3a1d24; stroke-width: 1.6; }
+.alex-face .mouth.oh { fill: #3a1d24; stroke: none; }
+.alex-face .zzz text { font: 700 9px/1 'Segoe UI', sans-serif; fill: var(--accent, #c6f432); opacity: 0; }
+
+/* Todo oculto por defecto; cada expresión enciende sus piezas */
+.alex-face .arc, .alex-face .sad-arc, .alex-face .line, .alex-face .cross, .alex-face .heart,
+.alex-face .spiral, .alex-face .brow, .alex-face .mouth { display: none; }
+
+/* normal */
+.alex-face.expr-normal .mouth.smile { display: inline; }
+
+/* feliz: ojos ^ ^, mofletes */
+.alex-face.expr-happy .pupil-move { display: none; }
+.alex-face.expr-happy .arc { display: inline; }
+.alex-face.expr-happy .mouth.grin { display: inline; }
+.alex-face.expr-happy .cheek { opacity: 0.55; }
+
+/* enamorado */
+.alex-face.expr-love .pupil-move { display: none; }
+.alex-face.expr-love .heart { display: inline; animation: alex-beat 0.7s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.alex-face.expr-love .mouth.smile { display: inline; }
+.alex-face.expr-love .cheek { opacity: 0.6; }
+
+/* sorprendido */
+.alex-face.expr-surprised .pupil-shape { transform: scale(1.32); }
+.alex-face.expr-surprised.blink .pupil-shape { transform: scale(1.32, 0.1); }
+.alex-face.expr-surprised .mouth.oh { display: inline; }
+
+/* curioso: un ojo más grande */
+.alex-face.expr-curious .eye-r .pupil-shape { transform: scale(1.25); }
+.alex-face.expr-curious .eye-l .pupil-shape { transform: scale(0.9); }
+.alex-face.expr-curious .mouth.flat { display: inline; }
+
+/* dormido */
+.alex-face.expr-sleepy .pupil-move { display: none; }
+.alex-face.expr-sleepy .line { display: inline; }
+.alex-face.expr-sleepy .mouth.oh { display: inline; transform: scale(0.6); transform-box: fill-box; transform-origin: center; }
+.alex-face.expr-sleepy .zzz text { animation: alex-zzz 2.4s ease-in-out infinite; }
+.alex-face.expr-sleepy .zzz text + text { animation-delay: 0.8s; }
+.alex-face.expr-sleepy .bob { animation-duration: 5.5s; }
+
+/* guiño */
+.alex-face.expr-wink .eye-l .pupil-move { display: none; }
+.alex-face.expr-wink .eye-l .arc { display: inline; }
+.alex-face.expr-wink .mouth.grin { display: inline; }
+.alex-face.expr-wink .cheek { opacity: 0.45; }
+
+/* concentrado / enfadado */
+.alex-face.expr-angry .brow { display: inline; }
+.alex-face.expr-angry .mouth.flat { display: inline; }
+
+/* mareado (tras un arrastre brusco) */
+.alex-face.expr-dizzy .pupil-move { display: none; }
+.alex-face.expr-dizzy .spiral { display: inline; animation: alex-spin 0.9s linear infinite; transform-box: fill-box; transform-origin: center; }
+.alex-face.expr-dizzy .mouth.wavy { display: inline; }
+.alex-face.expr-dizzy .bob { animation: alex-wobble 0.6s ease-in-out infinite; }
+
+/* triste */
+.alex-face.expr-sad .pupil-move { display: none; }
+.alex-face.expr-sad .sad-arc { display: inline; }
+.alex-face.expr-sad .mouth.frown { display: inline; }
+
+@keyframes alex-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.025, 0.975); } }
+@keyframes alex-ground { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(1.05); } }
+@keyframes alex-sprout { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+@keyframes alex-beat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes alex-spin { to { transform: rotate(360deg); } }
+@keyframes alex-wobble { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+@keyframes alex-zzz { 0% { opacity: 0; transform: translateY(4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes alex-hop { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-9px) scale(0.97, 1.04); } 55% { transform: translateY(0) scale(1.05, 0.94); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .alex-face .bob, .alex-face .ground, .alex-face .sprout { animation: none; }
+}
+
+/* ---- estados con decoración ---- */
+.alex-face .deco { display: none; }
+.alex-face .dots circle { fill: var(--accent, #c6f432); }
+.alex-face .badge circle { fill: #ff5a5f; }
+.alex-face .badge text { font: 800 10px/1 'Segoe UI', sans-serif; fill: #fff; }
+.alex-face .stars path { fill: #f5c542; }
+.alex-face .bars rect { fill: var(--accent, #c6f432); transform-box: fill-box; transform-origin: center; }
+
+/* escucha: barras de sonido a los lados */
+.alex-face.expr-listening .bars { display: inline; }
+.alex-face.expr-listening .bars rect { animation: alex-bars 0.5s ease-in-out infinite alternate; }
+.alex-face.expr-listening .bars rect:nth-child(2) { animation-delay: 0.18s; }
+.alex-face.expr-listening .pupil-shape { transform: scale(1.12); }
+.alex-face.expr-listening .mouth.oh { display: inline; transform: scale(0.55); transform-box: fill-box; transform-origin: center; }
+
+/* piensa: mira arriba con tres puntitos */
+.alex-face.expr-thinking .dots { display: inline; }
+.alex-face.expr-thinking .dots circle { animation: alex-dot 1s ease-in-out infinite; }
+.alex-face.expr-thinking .dots circle:nth-child(2) { animation-delay: 0.15s; }
+.alex-face.expr-thinking .dots circle:nth-child(3) { animation-delay: 0.3s; }
+.alex-face.expr-thinking .pupil-shape { transform: translate(2px, -3px); }
+.alex-face.expr-thinking .mouth.flat { display: inline; }
+
+/* aviso: globo rojo con exclamación */
+.alex-face.expr-alert .badge { display: inline; animation: alex-beat 0.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.alex-face.expr-alert .pupil-shape { transform: scale(1.2); }
+.alex-face.expr-alert .mouth.oh { display: inline; }
+.alex-face.expr-alert .bob { animation: alex-hop 0.9s ease-in-out infinite; }
+
+/* orgulloso: ojos ^ ^ con estrellas */
+.alex-face.expr-proud .pupil-move { display: none; }
+.alex-face.expr-proud .arc, .alex-face.expr-proud .stars { display: inline; }
+.alex-face.expr-proud .stars path { animation: alex-twinkle 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.alex-face.expr-proud .stars path:nth-child(2) { animation-delay: 0.4s; }
+.alex-face.expr-proud .stars path:nth-child(3) { animation-delay: 0.8s; }
+.alex-face.expr-proud .mouth.grin { display: inline; }
+.alex-face.expr-proud .cheek { opacity: 0.5; }
+
+@keyframes alex-bars { from { transform: scaleY(0.45); } to { transform: scaleY(1.1); } }
+@keyframes alex-dot { 0%, 100% { opacity: 0.35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@keyframes alex-twinkle { 0%, 100% { transform: scale(0.7) rotate(0); opacity: 0.6; } 50% { transform: scale(1.15) rotate(20deg); opacity: 1; } }

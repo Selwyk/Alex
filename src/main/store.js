@@ -1,0 +1,191 @@
+/*
+ * Almacén local de Alex: un fichero JSON en la carpeta de datos del usuario
+ * (%APPDATA%\Alex\alex-data.json en Windows). Es la copia local de la fuente de verdad.
+ *
+ * Pensado para sincronizar más adelante con el servidor del HomeLab:
+ *   - cada registro tiene un id UUID, createdAt y updatedAt (ISO, UTC)
+ *   - borrar no elimina: marca deletedAt (así el borrado también se sincroniza)
+ *   - el fichero guarda un deviceId y la fecha de la última sincronización
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { EventEmitter } = require('events');
+const du = require('../shared/dateutil');
+const rec = require('../shared/recurrence');
+
+const SCHEMA_VERSION = 1;
+
+const DEFAULT_SETTINGS = {
+  userName: '',
+  alwaysOnTop: true,
+  openOnHover: true,
+  hoverDelay: 450,
+  closeOnBlur: true,
+  launchAtLogin: false,
+  showMascot: true,
+  mascotPosition: null, // { x, y, displayId }
+  mascotScale: 1,
+  theme: 'lima',
+  customThemes: [], // [{ id, name, accent, bg, surface, text, mascot }]
+  eventReminderMinutes: 10,
+  alarmSound: true,
+  alarmVolume: 0.6,
+  voiceInput: false, // experimental: reconocedor de Windows (calidad limitada en español)
+  externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
+  sync: { enabled: false, serverUrl: '' },
+};
+
+const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions'];
+const EVENT_FIELDS = ['title', 'notes', 'location', 'start', 'end', 'allDay', 'recurrence', 'reminderMinutes', 'color', 'notified'];
+
+class Store extends EventEmitter {
+  constructor(dir) {
+    super();
+    this.file = path.join(dir, 'alex-data.json');
+    this.dir = dir;
+    this.saveTimer = null;
+    this.data = this.load();
+  }
+
+  load() {
+    let data = null;
+    try {
+      data = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT') {
+        // fichero dañado: se guarda una copia para no perder nada y se empieza de cero
+        try { fs.copyFileSync(this.file, `${this.file}.corrupto-${Date.now()}`); } catch (_) { /* nada */ }
+      }
+    }
+    if (!data || typeof data !== 'object') data = {};
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      deviceId: data.deviceId || crypto.randomUUID(),
+      createdAt: data.createdAt || new Date().toISOString(),
+      tasks: Array.isArray(data.tasks) ? data.tasks : [],
+      events: Array.isArray(data.events) ? data.events : [],
+      settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) } },
+      meta: { lastSyncAt: null, ...(data.meta || {}) },
+    };
+  }
+
+  save(immediate = false) {
+    clearTimeout(this.saveTimer);
+    const write = () => {
+      fs.mkdirSync(this.dir, { recursive: true });
+      const tmp = `${this.file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.renameSync(tmp, this.file); // escritura atómica
+    };
+    if (immediate) write();
+    else this.saveTimer = setTimeout(write, 250);
+  }
+
+  changed(what) {
+    this.save();
+    this.emit('change', what);
+  }
+
+  // ------------------------------------------------------------ lectura
+  snapshot() {
+    return {
+      tasks: this.data.tasks.filter((t) => !t.deletedAt),
+      events: this.data.events.filter((e) => !e.deletedAt),
+      settings: this.data.settings,
+      deviceId: this.data.deviceId,
+      file: this.file,
+    };
+  }
+
+  get settings() { return this.data.settings; }
+
+  // ------------------------------------------------------------ escritura genérica
+  collection(kind) {
+    if (kind === 'task') return this.data.tasks;
+    if (kind === 'event') return this.data.events;
+    throw new Error(`Tipo desconocido: ${kind}`);
+  }
+
+  pick(kind, obj) {
+    const fields = kind === 'task' ? TASK_FIELDS : EVENT_FIELDS;
+    const out = {};
+    for (const f of fields) if (Object.prototype.hasOwnProperty.call(obj, f)) out[f] = obj[f];
+    if (out.title != null) out.title = String(out.title).trim().slice(0, 300);
+    return out;
+  }
+
+  create(kind, data) {
+    const now = new Date().toISOString();
+    const base = kind === 'task'
+      ? { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 }
+      : { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes };
+    const item = { id: crypto.randomUUID(), ...base, ...this.pick(kind, data), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
+    if (!item.title) item.title = kind === 'task' ? 'Tarea' : 'Evento';
+    this.collection(kind).push(item);
+    this.changed(kind);
+    return item;
+  }
+
+  update(kind, id, patch) {
+    const item = this.collection(kind).find((x) => x.id === id && !x.deletedAt);
+    if (!item) return null;
+    const clean = this.pick(kind, patch);
+    // si cambia la fecha, volver a avisar
+    if (kind === 'task' && 'due' in clean && clean.due !== item.due) clean.notifiedFor = null;
+    if (kind === 'event' && 'start' in clean && clean.start !== item.start) clean.notified = [];
+    Object.assign(item, clean, { updatedAt: new Date().toISOString(), deviceId: this.data.deviceId });
+    this.changed(kind);
+    return item;
+  }
+
+  remove(kind, id) {
+    const item = this.collection(kind).find((x) => x.id === id && !x.deletedAt);
+    if (!item) return false;
+    item.deletedAt = item.updatedAt = new Date().toISOString();
+    this.changed(kind);
+    return true;
+  }
+
+  restore(kind, id) {
+    const item = this.collection(kind).find((x) => x.id === id);
+    if (!item) return null;
+    item.deletedAt = null;
+    item.updatedAt = new Date().toISOString();
+    this.changed(kind);
+    return item;
+  }
+
+  /** Completar una tarea. Si se repite, pasa a la siguiente fecha en lugar de cerrarse. */
+  toggleTask(id) {
+    const t = this.data.tasks.find((x) => x.id === id && !x.deletedAt);
+    if (!t) return null;
+    if (!t.done && t.recurrence && t.due) {
+      const next = rec.nextAfter(t.due, t.recurrence, du.parseLocal(t.due));
+      const completions = (t.completions || 0) + 1;
+      if (next) {
+        // las repeticiones se cuentan desde la fecha original
+        const rule = { ...t.recurrence };
+        if (rule.count) rule.count = Math.max(1, rule.count - 1);
+        return this.update('task', id, { due: du.toLocalString(next, du.hasTime(t.due)), completions, recurrence: rule, notifiedFor: null });
+      }
+      return this.update('task', id, { done: true, doneAt: new Date().toISOString(), completions });
+    }
+    return this.update('task', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() });
+  }
+
+  setSettings(patch) {
+    const next = { ...this.data.settings, ...patch };
+    if (patch.sync) next.sync = { ...this.data.settings.sync, ...patch.sync };
+    this.data.settings = next;
+    this.save();
+    this.emit('settings', next);
+    return next;
+  }
+
+  exportJSON() {
+    return JSON.stringify(this.data, null, 2);
+  }
+}
+
+module.exports = { Store, DEFAULT_SETTINGS };

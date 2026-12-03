@@ -1,0 +1,10 @@
+/* Valores por defecto (tema Lima) hasta que se aplica el tema guardado. */
+:root {
+  --bg: #0c0c0d; --surface: #151517; --surface-2: #1e1e21; --surface-3: #28282c; --border: #2a2a2f;
+  --text: #f5f5f2; --muted: #9c9ca3; --faint: #6a6a72; --shadow: rgba(0,0,0,.55);
+  --accent: #c6f432; --accent-rgb: 198, 244, 50; --accent-text: #101300; --accent-soft: rgba(198, 244, 50, .14);
+  --mascot-body: #f3efe4; --mascot-light: #ffffff; --mascot-shade: #d6cfbc;
+  --radius: 22px; --radius-sm: 14px;
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}

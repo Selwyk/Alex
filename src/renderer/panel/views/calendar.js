@@ -1,0 +1,87 @@
+/* Calendario mensual con la lista del día seleccionado. */
+(function () {
+  'use strict';
+  const du = AlexShared.dateutil;
+  const { state, esc, icon } = UI;
+  window.Views = window.Views || {};
+  const HEAD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+  window.Views.calendario = {
+    title: () => 'Calendario',
+    sub: () => {
+      const m = state.calMonth || new Date();
+      return `${du.MESES[m.getMonth()].replace(/^./, (c) => c.toUpperCase())} de ${m.getFullYear()}`;
+    },
+    render(root) {
+      const now = new Date();
+      if (!state.calMonth) state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      if (!state.calSelected) state.calSelected = du.toDateKey(now);
+      const m = state.calMonth;
+      const first = new Date(m.getFullYear(), m.getMonth(), 1);
+      const gridStart = du.addDays(first, -((first.getDay() + 6) % 7));
+      const gridEnd = du.addDays(gridStart, 42);
+      const occ = UI.eventOccurrences(gridStart, gridEnd);
+      const byDay = {};
+      occ.forEach((o) => { (byDay[du.toDateKey(o.start)] = byDay[du.toDateKey(o.start)] || []).push(o); });
+      const taskDays = {};
+      state.tasks.forEach((t) => { if (t.due && !t.done) taskDays[t.due.slice(0, 10)] = (taskDays[t.due.slice(0, 10)] || 0) + 1; });
+
+      let cells = '';
+      for (let i = 0; i < 42; i++) {
+        const d = du.addDays(gridStart, i);
+        const key = du.toDateKey(d);
+        const list = byDay[key] || [];
+        const cls = [
+          'day',
+          d.getMonth() !== m.getMonth() ? 'other' : '',
+          du.sameDay(d, now) ? 'today' : '',
+          key === state.calSelected ? 'selected' : '',
+          d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : '',
+        ].join(' ');
+        cells += `
+          <button class="${cls}" data-day="${key}">
+            <span class="day-num">${d.getDate()}${taskDays[key] ? `<span class="task-dot" title="${taskDays[key]} tarea(s)"></span>` : ''}</span>
+            ${list.slice(0, list.length > 2 ? 1 : 2).map((o) => `<span class="ev ${o.event.allDay ? 'allday' : ''}" ${o.event.color ? `style="background:${esc(o.event.color)}2e"` : ''} title="${o.event.allDay ? '' : du.formatTime(o.start) + ' · '}${esc(o.event.title)}${o.event.readOnly ? ` (${esc(o.event.calendarName)})` : ''}">${esc(o.event.title)}</span>`).join('')}
+            ${list.length > 2 ? `<span class="more">+${list.length - 1} más</span>` : ''}
+          </button>`;
+      }
+
+      const sel = du.parseLocal(state.calSelected);
+      const dayEvents = UI.eventsOnDay(sel);
+      const dayTasks = UI.tasksOnDay(sel);
+      root.innerHTML = `
+        <div class="toolbar">
+          <div class="month-nav">
+            <button class="icon-btn" data-month="-1" title="Mes anterior">${icon('left')}</button>
+            <button class="btn ghost small" data-month="0">Hoy</button>
+            <button class="icon-btn" data-month="1" title="Mes siguiente">${icon('right')}</button>
+          </div>
+          <button class="btn primary small" data-new="event">${icon('plus')}Nuevo evento</button>
+        </div>
+        <div class="calendar">
+          <div class="month">
+            <div class="month-head">${HEAD.map((h) => `<span>${h}</span>`).join('')}</div>
+            <div class="month-grid">${cells}</div>
+          </div>
+          <aside class="day-panel">
+            <div class="day-title">${esc(du.formatDay(sel, now).replace(/^el /, '').replace(/^./, (c) => c.toUpperCase()))}</div>
+            <div class="day-sub">${sel.getDate()} de ${du.MESES[sel.getMonth()]}</div>
+            ${dayEvents.length ? `<ul class="list">${dayEvents.map((o) => UI.eventRow(o)).join('')}</ul>` : '<p class="muted small">Sin eventos.</p>'}
+            ${dayTasks.length ? `<div class="agenda-day">Tareas</div><ul class="list">${dayTasks.map((t) => UI.taskRow(t, { compact: true })).join('')}</ul>` : ''}
+            <button class="pill wide" data-new="event" data-date="${state.calSelected}">${icon('plus')}Añadir evento este día</button>
+          </aside>
+        </div>`;
+
+      root.querySelectorAll('[data-month]').forEach((b) => b.addEventListener('click', () => {
+        const delta = +b.dataset.month;
+        if (delta === 0) { state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1); state.calSelected = du.toDateKey(now); }
+        else state.calMonth = new Date(m.getFullYear(), m.getMonth() + delta, 1);
+        window.Panel.render();
+      }));
+      root.querySelectorAll('[data-day]').forEach((b) => {
+        b.addEventListener('click', () => { state.calSelected = b.dataset.day; window.Panel.render(); });
+        b.addEventListener('dblclick', () => Editor.openEvent(null, { start: `${b.dataset.day}T10:00` }));
+      });
+    },
+  };
+})();

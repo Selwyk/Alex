@@ -1,0 +1,130 @@
+/*
+ * Repeticiones de eventos y tareas.
+ *
+ * Una regla tiene la forma (inspirada en RRULE de iCalendar, para poder exportar/sincronizar):
+ *   { freq: 'daily'|'weekly'|'monthly'|'yearly', interval: 1, byWeekday: [1,3], count: 4, until: 'YYYY-MM-DD' }
+ * byWeekday usa 0 = domingo … 6 = sábado (como Date#getDay).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dateutil'));
+  else (root.AlexShared = root.AlexShared || {}).recurrence = factory(root.AlexShared.dateutil);
+})(typeof self !== 'undefined' ? self : this, function (du) {
+  'use strict';
+
+  const MAX_ITER = 4000;
+  const ORDEN_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // lunes primero
+
+  /**
+   * Devuelve las fechas (Date) de cada repetición que empieza entre `from` y `to` (incluidos).
+   * Sin regla, devuelve la fecha de inicio si cae en el rango.
+   */
+  function occurrences(start, rule, from, to) {
+    const first = typeof start === 'string' ? du.parseLocal(start) : new Date(start);
+    if (!first) return [];
+    const out = [];
+    const inRange = (d) => d >= from && d <= to;
+
+    if (!rule || !rule.freq) {
+      if (inRange(first)) out.push(first);
+      return out;
+    }
+
+    const interval = Math.max(1, rule.interval || 1);
+    const until = rule.until ? du.addDays(du.parseLocal(rule.until), 1) : null; // hasta el final de ese día
+    const count = rule.count || Infinity;
+    let n = 0;
+
+    const emit = (d) => {
+      if (d < first) return true;
+      if (until && d >= until) return false;
+      if (n >= count) return false;
+      if (d > to) return false;
+      n += 1;
+      if (inRange(d)) out.push(d);
+      return true;
+    };
+
+    const atTimeOf = (day) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), first.getHours(), first.getMinutes());
+
+    if (rule.freq === 'weekly') {
+      const days = (rule.byWeekday && rule.byWeekday.length ? rule.byWeekday : [first.getDay()])
+        .slice().sort((a, b) => ORDEN_SEMANA.indexOf(a) - ORDEN_SEMANA.indexOf(b));
+      // lunes de la semana del inicio
+      const offset = (first.getDay() + 6) % 7;
+      let weekStart = du.addDays(du.startOfDay(first), -offset);
+      for (let i = 0; i < MAX_ITER; i++) {
+        for (const wd of days) {
+          const day = du.addDays(weekStart, ORDEN_SEMANA.indexOf(wd));
+          if (!emit(atTimeOf(day))) return out;
+        }
+        weekStart = du.addDays(weekStart, 7 * interval);
+      }
+      return out;
+    }
+
+    for (let i = 0; i < MAX_ITER; i++) {
+      let d;
+      if (rule.freq === 'daily') d = du.addDays(first, i * interval);
+      else if (rule.freq === 'monthly') {
+        d = du.addMonths(first, i * interval);
+        if (d.getDate() !== first.getDate()) continue; // p. ej. 31 en meses cortos
+      } else if (rule.freq === 'yearly') {
+        d = du.addMonths(first, 12 * i * interval);
+        if (d.getDate() !== first.getDate()) continue;
+      } else {
+        if (inRange(first)) out.push(first);
+        return out;
+      }
+      if (!emit(d)) return out;
+    }
+    return out;
+  }
+
+  /** Siguiente repetición estrictamente posterior a `after` (o null si la serie terminó). */
+  function nextAfter(start, rule, after) {
+    const from = new Date(after.getTime() + 60000);
+    const to = du.addDays(from, 400 * Math.max(1, (rule && rule.interval) || 1));
+    const list = occurrences(start, rule, from, to);
+    return list.length ? list[0] : null;
+  }
+
+  function joinList(items) {
+    if (items.length <= 1) return items.join('');
+    return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+  }
+
+  /** "cada lunes durante 4 semanas", "cada día", "cada 2 semanas"... */
+  function describe(rule, { limit = true } = {}) {
+    if (!rule || !rule.freq) return '';
+    const iv = rule.interval || 1;
+    let txt;
+    if (rule.freq === 'daily') txt = iv === 1 ? 'cada día' : `cada ${iv} días`;
+    else if (rule.freq === 'weekly') {
+      const days = rule.byWeekday || [];
+      const laborables = days.length === 5 && [1, 2, 3, 4, 5].every((d) => days.includes(d));
+      if (laborables) txt = 'de lunes a viernes';
+      else if (days.length) {
+        const sorted = days.slice().sort((a, b) => ORDEN_SEMANA.indexOf(a) - ORDEN_SEMANA.indexOf(b));
+        txt = `${iv === 1 ? 'cada' : `cada ${iv} semanas, los`} ${joinList(sorted.map((d) => du.DIAS[d]))}`;
+      } else txt = iv === 1 ? 'cada semana' : `cada ${iv} semanas`;
+    } else if (rule.freq === 'monthly') txt = iv === 1 ? 'cada mes' : `cada ${iv} meses`;
+    else if (rule.freq === 'yearly') txt = iv === 1 ? 'cada año' : `cada ${iv} años`;
+    else return '';
+
+    if (limit) txt += describeLimit(rule);
+    return txt;
+  }
+
+  /** ", 4 veces" / " hasta el 3 de enero" / "" */
+  function describeLimit(rule) {
+    if (!rule) return '';
+    if (rule.count) return `, ${rule.count} ${rule.count === 1 ? 'vez' : 'veces'}`;
+    if (rule.until) {
+      const u = du.parseLocal(rule.until);
+      return ` hasta el ${u.getDate()} de ${du.MESES[u.getMonth()]}`;
+    }
+    return '';
+  }
+
+  return { occurrences, nextAfter, describe, describeLimit };
+});

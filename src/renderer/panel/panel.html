@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
+  <title>Alex</title>
+  <link rel="stylesheet" href="../common/themes.css" />
+  <link rel="stylesheet" href="../common/alex-face.css" />
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <div id="panel" class="panel" role="application" aria-label="Alex">
+    <aside class="sidebar">
+      <div class="brand">
+        <div id="avatar" class="avatar"></div>
+        <div class="brand-text">
+          <div class="brand-name">Alex</div>
+          <div class="brand-status"><span class="status-dot"></span><span id="status-text">Listo</span></div>
+        </div>
+      </div>
+      <nav id="nav" class="nav"></nav>
+      <div class="sidebar-bottom">
+        <button class="nav-item" data-view="ajustes"><span class="nav-ico" data-icon="settings"></span><span>Ajustes</span></button>
+        <button id="quit" class="nav-item subtle"><span class="nav-ico" data-icon="power"></span><span>Salir de Alex</span></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="titles">
+          <h1 id="view-title">Inicio</h1>
+          <p id="view-sub"></p>
+        </div>
+        <div class="window-actions">
+          <button id="pin" class="icon-btn" title="Mantener abierto" aria-pressed="false" data-icon="pin"></button>
+          <button id="close" class="icon-btn" title="Cerrar (Esc)" data-icon="x"></button>
+        </div>
+      </header>
+
+      <form id="command" class="command" autocomplete="off">
+        <input id="command-input" type="text" spellcheck="true"
+               placeholder="Escríbele a Alex… «recuérdame mañana a las 9 llamar al dentista»" aria-label="Orden para Alex" />
+        <button id="mic" type="button" class="round-btn mic" title="Hablar con Alex" data-icon="mic"></button>
+        <button id="send" type="submit" class="round-btn send" title="Enviar" data-icon="send"></button>
+      </form>
+      <div id="preview" class="preview" aria-live="polite"></div>
+      <div id="alerts" class="alerts" aria-live="assertive"></div>
+
+      <section id="view" class="view"></section>
+    </main>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script src="../../shared/dateutil.js"></script>
+  <script src="../../shared/recurrence.js"></script>
+  <script src="../common/themes.js"></script>
+  <script src="../common/icons.js"></script>
+  <script src="../common/alex-face.js"></script>
+  <script src="ui.js"></script>
+  <script src="editor.js"></script>
+  <script src="views/home.js"></script>
+  <script src="views/tasks.js"></script>
+  <script src="views/calendar.js"></script>
+  <script src="views/settings.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>
