@@ -69,6 +69,17 @@ function send(win, channel, payload) {
 
 function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
 
+/*
+ * Mover la mascota siempre con setBounds y su tamaño fijo. En Windows, con la escala de pantalla
+ * al 125 % o 150 %, setPosition redondea mal y la ventana crece un poco en cada movimiento,
+ * así que al arrastrarla se iba haciendo grande.
+ */
+function moveMascot(x, y) {
+  if (!mascot) return;
+  const size = mascotSize();
+  mascot.setBounds({ x: Math.round(x), y: Math.round(y), width: size, height: size });
+}
+
 function mascotSize() {
   return Math.round(MASCOT_SIZE * (store.settings.mascotScale || 1));
 }
@@ -134,7 +145,7 @@ function startCursorLoop() {
       const v = Math.hypot(p.x - drag.lastX, p.y - drag.lastY) / Math.max(1, now - drag.lastT);
       drag.maxSpeed = Math.max(drag.maxSpeed, v);
       drag.lastX = p.x; drag.lastY = p.y; drag.lastT = now;
-      if (drag.moved) mascot.setPosition(nx, ny);
+      if (drag.moved) moveMascot(nx, ny);
     }
 
     if (mascot && mascot.isVisible()) {
@@ -251,7 +262,7 @@ function buildTrayMenu() {
     { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
     { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
-    { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); mascot && mascot.setPosition(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
+    { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); moveMascot(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
     { type: 'separator' },
     { label: 'Salir de Alex', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -514,7 +525,7 @@ function registerIpc() {
     if (!d.moved) { openPanel(); return; }
     const b = mascot.getBounds();
     const pos = validPosition({ x: b.x, y: b.y });
-    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+    moveMascot(pos.x, pos.y);
     store.setSettings({ mascotPosition: pos });
     // si lo has zarandeado, se marea
     mascotExpression(d.maxSpeed > 3 ? 'dizzy' : 'happy', d.maxSpeed > 3 ? 2600 : 1200);
@@ -568,7 +579,7 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => {
     if (!mascot) return;
     const pos = validPosition(store.settings.mascotPosition) || defaultMascotPosition();
-    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+    moveMascot(pos.x, pos.y);
   });
 
   if (process.argv.includes('--open')) setTimeout(openPanel, 800);
