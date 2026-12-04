@@ -8,6 +8,7 @@
     ['pendientes', 'Pendientes'],
     ['hoy', 'Hoy'],
     ['proximas', 'Próximas'],
+    ['periodicas', 'Periódicas'],
     ['sinfecha', 'Sin fecha'],
     ['hechas', 'Hechas'],
   ];
@@ -22,6 +23,7 @@
     if (f === 'hoy') return p.filter((t) => ['overdue', 'today'].includes(UI.taskBucket(t, now)));
     if (f === 'proximas') return p.filter((t) => ['tomorrow', 'week', 'later'].includes(UI.taskBucket(t, now)));
     if (f === 'sinfecha') return p.filter((t) => !t.due);
+    if (f === 'periodicas') return p.filter((t) => t.recurrence);
     return p;
   }
 
@@ -37,7 +39,10 @@
       const count = (id) => { const s = state.taskFilter; state.taskFilter = id; const n = filtered(now).length; state.taskFilter = s; return n; };
       let body;
       if (!list.length) {
-        body = UI.empty(state.taskFilter === 'hechas' ? 'Aún no has completado tareas.' : 'No hay tareas aquí. Escríbele a Alex arriba o añade una.', state.taskFilter === 'hechas' ? 'curious' : 'happy');
+        const msg = state.taskFilter === 'hechas' ? 'Aún no has completado tareas.'
+          : state.taskFilter === 'periodicas' ? 'No hay tareas periódicas. Prueba con «sacar la basura todos los lunes a las 21».'
+            : 'No hay tareas aquí. Escríbele a Alex arriba o añade una.';
+        body = UI.empty(msg, state.taskFilter === 'hechas' ? 'curious' : 'happy');
       } else if (state.taskFilter === 'hechas') {
         body = `<ul class="list">${list.map((t) => UI.taskRow(t)).join('')}</ul>`;
       } else {

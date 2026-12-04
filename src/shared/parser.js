@@ -32,6 +32,10 @@
   const WD = '(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)';
   const WD_LIST = `${WD}(?:\\s*(?:,|y|e)\\s*${WD})*`;
 
+  const ORDINAL_NUM = { primer: 1, primero: 1, segundo: 2, tercer: 3, tercero: 3, cuarto: 4, quinto: 5, ultimo: -1 };
+  const ORD = '(?:primero|primer|segundo|tercero|tercer|cuarto|quinto|ultimo)';
+  const PARTES_DIA = { manana: 9, tarde: 17, noche: 21, madrugada: 6 };
+
   const MESES = {
     enero: 0, febrero: 1, marzo: 2, abril: 3, mayo: 4, junio: 5, julio: 6, agosto: 7,
     septiembre: 8, setiembre: 8, octubre: 9, noviembre: 10, diciembre: 11,
@@ -103,7 +107,17 @@
     else if (c.take(`[,;]?\\s*${B}(?:y\\s+)?(?:repetir|repitelo|repetido|con\\s+repeticion)${E}`)) explicit = true;
 
     let m;
-    if ((m = c.take(`${B}(?:de\\s+lunes\\s+a\\s+viernes|entre\\s+semana|(?:los\\s+|cada\\s+)?dias?\\s+laborables?)${E}`))) {
+    let partOfDay = null;
+    const CADA_MES = '(?:de\\s+cada\\s+mes|de\\s+todos\\s+los\\s+meses|cada\\s+mes)';
+    if ((m = c.take(`${B}(?:el\\s+)?(${ORD})\\s+(${WD})\\s+${CADA_MES}${E}`)) ||
+        (m = c.take(`${B}(?:cada|todos\\s+los)\\s+(${ORD})s?\\s+(${WD})\\s+(?:de|del)\\s+mes${E}`))) {
+      // "el primer lunes de cada mes", "el último viernes de cada mes"
+      rule = { freq: 'monthly', interval: 1, byWeekday: [DIAS_SEMANA[m[2]]], bySetPos: ORDINAL_NUM[m[1]] };
+    } else if ((m = c.take(`${B}(?:el\\s+)?ultimo\\s+dia\\s+${CADA_MES}${E}`)) ||
+        (m = c.take(`${B}(?:cada|todos\\s+los)\\s+ultimos?\\s+dias?\\s+(?:de|del)\\s+mes${E}`)) ||
+        (m = c.take(`${B}(?:a|al)\\s+(?:final|fin)\\s+de\\s+cada\\s+mes${E}`))) {
+      rule = { freq: 'monthly', interval: 1, byMonthDay: [-1] };
+    } else if ((m = c.take(`${B}(?:de\\s+lunes\\s+a\\s+viernes|entre\\s+semana|(?:todos\\s+los\\s+|los\\s+|cada\\s+)?dias?\\s+(?:laborables?|de\\s+trabajo|habiles))${E}`))) {
       rule = { freq: 'weekly', interval: 1, byWeekday: [1, 2, 3, 4, 5] };
     } else if ((m = c.take(`${B}(?:(?:todos\\s+)?los\\s+fines\\s+de\\s+semana|cada\\s+fin\\s+de\\s+semana)${E}`))) {
       rule = { freq: 'weekly', interval: 1, byWeekday: [6, 0] };
@@ -119,6 +133,21 @@
     } else if ((m = c.take(`${B}(?:todos\\s+los\\s+(dias|meses|anos)|todas\\s+las\\s+(semanas)|(a\\s+diario|diariamente)|(semanalmente)|(mensualmente)|(anualmente))${E}`))) {
       const freq = (m[1] === 'dias' || m[3]) ? 'daily' : (m[2] || m[4]) ? 'weekly' : (m[1] === 'meses' || m[5]) ? 'monthly' : 'yearly';
       rule = { freq, interval: 1 };
+    } else if ((m = c.take(`${B}(?:quincenalmente|cada\\s+quincena)${E}`))) {
+      rule = { freq: 'weekly', interval: 2 };
+    } else if ((m = c.take(`${B}(?:todas\\s+las|cada|por\\s+las)\\s+(manana|tarde|noche)s?${E}`))) {
+      // "todas las mañanas", "cada noche", "por las tardes"
+      rule = { freq: 'daily', interval: 1 };
+      partOfDay = PARTES_DIA[m[1]];
+    } else if ((m = c.take(`${B}(?:(?:tarea|recordatorio)\\s+|de\\s+forma\\s+|de\\s+manera\\s+)(diaria|semanal|quincenal|mensual|anual)${E}\\s*:?`)) ||
+        (m = c.take(`${B}(diaria|semanal|quincenal|mensual|anual)${E}\\s*:`))) {
+      // "tarea diaria: meditar", "de forma semanal"
+      rule = { daily: { freq: 'daily', interval: 1 }, semanal: { freq: 'weekly', interval: 1 }, quincenal: { freq: 'weekly', interval: 2 },
+        mensual: { freq: 'monthly', interval: 1 }, anual: { freq: 'yearly', interval: 1 } }[m[1] === 'diaria' ? 'daily' : m[1]];
+    }
+    if (rule && rule.freq === 'weekly' && rule.byWeekday && (m = c.take(`${B}cada\\s+(${NUM})\\s+semanas${E}`))) {
+      // "los lunes cada dos semanas"
+      rule.interval = toNumber(m[1]) || 1;
     }
 
     // límites: "durante cuatro semanas", "5 veces", "hasta el 20 de diciembre"
@@ -149,7 +178,7 @@
       rule = { freq: unitFreq, interval: 1 };
     }
     if (rule && !rule.byWeekday) delete rule.byWeekday;
-    return rule ? { rule, limit, untilText } : null;
+    return rule ? { rule, limit, untilText, partOfDay } : null;
   }
 
   function hourFromMatch(hTok, minTok, frac, period, defaultPm) {
@@ -216,9 +245,9 @@
   }
 
   function extractPartOfDay(c) {
-    const m = c.take(`${B}(?:por\\s+la|esta|a\\s+la|de)\\s+(manana|tarde|noche|madrugada)${E}`);
+    const m = c.take(`${B}(?:por\\s+la|por\\s+las|esta|a\\s+la|de)\\s+(manana|tarde|noche|madrugada)s?${E}`);
     if (!m) return null;
-    return { manana: 9, tarde: 17, noche: 21, madrugada: 6 }[m[1]];
+    return PARTES_DIA[m[1]];
   }
 
   function extractDuration(c) {
@@ -346,7 +375,7 @@
     const time = extractTime(c);
     const duration = extractDuration(c);
     const dateInfo = extractDate(c, now);
-    const partOfDay = !time ? extractPartOfDay(c) || (dateInfo && dateInfo.partOfDay) : null;
+    const partOfDay = !time ? (recurrence && recurrence.partOfDay) || extractPartOfDay(c) || (dateInfo && dateInfo.partOfDay) : null;
 
     const rest = c.rest();
     const restNorm = normalize(rest);
@@ -367,7 +396,7 @@
     } else {
       const t = time ? time.start : partOfDay != null ? { h: partOfDay, min: 0 } : null;
       let day = dateInfo ? dateInfo.date : null;
-      if (!day && recurrence && recurrence.rule.byWeekday && recurrence.rule.byWeekday.length) {
+      if (!day && recurrence && recurrence.rule.freq === 'weekly' && recurrence.rule.byWeekday && recurrence.rule.byWeekday.length) {
         // "cada lunes": el próximo de esos días (hoy vale si la hora aún no ha pasado)
         const cands = recurrence.rule.byWeekday.map((wd) => {
           let d = nextWeekday(now, wd, true);
@@ -375,6 +404,12 @@
           return d;
         });
         day = cands.sort((a, b) => a - b)[0];
+      }
+      const rr = recurrence && recurrence.rule;
+      if (!day && rr && rr.freq === 'monthly' && (rr.bySetPos || rr.byMonthDay)) {
+        // "el primer lunes de cada mes": la primera que toque (hoy vale si la hora aún no ha pasado)
+        day = rec.firstFrom(rr, now);
+        if (du.sameDay(day, now) && (!t || t.h * 60 + t.min <= now.getHours() * 60 + now.getMinutes())) day = rec.firstFrom(rr, du.addDays(now, 1));
       }
       if (!day && t) {
         day = du.startOfDay(now);

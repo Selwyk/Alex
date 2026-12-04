@@ -6,6 +6,36 @@
 
   const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
   const WD_LETTER = { 1: 'L', 2: 'M', 3: 'X', 4: 'J', 5: 'V', 6: 'S', 0: 'D' };
+  const UNIT = { daily: 'días', weekly: 'semanas', monthly: 'meses', yearly: 'años' };
+
+  /** Opciones de "cada mes" según el día elegido: el día 5 / el primer lunes / el último lunes / el último día. */
+  function monthlyOptions(dateKey) {
+    const d = dateKey ? du.parseLocal(dateKey) : new Date();
+    const wd = du.DIAS[d.getDay()];
+    const nth = Math.ceil(d.getDate() / 7);
+    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const opts = [['day', `El día ${d.getDate()}`]];
+    if (nth <= 4) opts.push(['nth', `El ${AlexShared.recurrence.ORDINALES[nth]} ${wd}`]);
+    if (d.getDate() + 7 > lastDay) opts.push(['lastwd', `El último ${wd}`]);
+    opts.push(['last', 'El último día del mes']);
+    return opts;
+  }
+
+  function monthlyMode(rule) {
+    if (!rule || rule.freq !== 'monthly') return 'day';
+    if (rule.byMonthDay && rule.byMonthDay.includes(-1)) return 'last';
+    if (rule.bySetPos === -1) return 'lastwd';
+    if (rule.bySetPos) return 'nth';
+    return 'day';
+  }
+
+  function fillMonthly(form) {
+    const sel = form.rmonthly;
+    const cur = sel.value || sel.dataset.initial;
+    const opts = monthlyOptions(form.date.value);
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+    sel.value = opts.some(([v]) => v === cur) ? cur : 'day';
+  }
 
   function recurrenceFields(rule, startKey) {
     const startDay = startKey ? du.parseLocal(startKey).getDay() : new Date().getDay();
@@ -29,7 +59,11 @@
       </div>
       <div class="field rec-extra rec-interval">
         <label>Cada</label>
-        <input type="number" name="rinterval" min="1" max="99" value="${(rule && rule.interval) || 1}" />
+        <div class="with-unit"><input type="number" name="rinterval" min="1" max="99" value="${(rule && rule.interval) || 1}" /><span class="unit"></span></div>
+      </div>
+      <div class="field rec-extra rec-monthly">
+        <label>Qué día</label>
+        <select name="rmonthly" data-initial="${monthlyMode(rule)}"></select>
       </div>
       <div class="field wide rec-extra rec-days">
         <label>Días</label>
@@ -58,6 +92,13 @@
       rule.byWeekday = [...form.querySelectorAll('input[name=rday]:checked')].map((i) => +i.value);
       if (!rule.byWeekday.length) delete rule.byWeekday;
     }
+    if (mode === 'monthly') {
+      const d = form.date.value ? du.parseLocal(form.date.value) : new Date();
+      const m = form.rmonthly.value;
+      if (m === 'last') rule.byMonthDay = [-1];
+      else if (m === 'nth') Object.assign(rule, { byWeekday: [d.getDay()], bySetPos: Math.ceil(d.getDate() / 7) });
+      else if (m === 'lastwd') Object.assign(rule, { byWeekday: [d.getDay()], bySetPos: -1 });
+    }
     if (form.rend.value === 'until' && form.runtil.value) rule.until = form.runtil.value;
     if (form.rend.value === 'count') rule.count = Math.max(1, parseInt(form.rcount.value, 10) || 1);
     return rule;
@@ -68,11 +109,14 @@
     form.querySelectorAll('.rec-extra').forEach((n) => { n.hidden = mode === 'none'; });
     form.querySelector('.rec-days').hidden = mode !== 'weekly';
     form.querySelector('.rec-interval').hidden = mode === 'none' || mode === 'weekdays';
+    form.querySelector('.rec-monthly').hidden = mode !== 'monthly';
+    form.querySelector('.rec-interval .unit').textContent = UNIT[mode] || '';
+    fillMonthly(form);
     form.querySelector('.rec-until').hidden = mode === 'none' || form.rend.value !== 'until';
     form.querySelector('.rec-count').hidden = mode === 'none' || form.rend.value !== 'count';
   }
 
-  function open({ title, body, onSave, onDelete }) {
+  function open({ title, body, onSave, onDelete, extraButtons = [] }) {
     const root = document.getElementById('modal-root');
     root.innerHTML = `
       <div class="modal-backdrop">
@@ -81,6 +125,7 @@
           <div class="modal-body">${body}</div>
           <div class="modal-foot">
             ${onDelete ? `<button type="button" class="btn danger-ghost" data-delete>${icon('trash')}Eliminar</button>` : ''}
+            ${extraButtons.map((b, i) => `<button type="button" class="btn ghost" data-extra="${i}" title="${esc(b.title || '')}">${b.icon ? icon(b.icon) : ''}${esc(b.label)}</button>`).join('')}
             <span class="grow"></span>
             <button type="button" class="btn ghost" data-close>Cancelar</button>
             <button type="submit" class="btn primary">Guardar</button>
@@ -95,6 +140,7 @@
     form.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
     form.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
     if (onDelete) form.querySelector('[data-delete]').addEventListener('click', async () => { await onDelete(); close(); });
+    extraButtons.forEach((b, i) => form.querySelector(`[data-extra="${i}"]`).addEventListener('click', async () => { if ((await b.onClick()) !== false) close(); }));
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const ok = await onSave(form);
@@ -104,6 +150,7 @@
       const upd = () => syncRecurrenceUI(form);
       form.rmode.addEventListener('change', upd);
       form.rend.addEventListener('change', upd);
+      if (form.date) form.date.addEventListener('change', upd);
       upd();
     }
     setTimeout(() => { const f = form.querySelector('input[name=title]'); if (f) { f.focus(); f.select(); } }, 30);
@@ -128,8 +175,14 @@
         ${recurrenceFields(t.recurrence, w.date)}
         <div class="field wide"><label>Notas</label><textarea name="notes" rows="3" placeholder="Opcional">${esc(t.notes || '')}</textarea></div>`,
       onSave: async (f) => {
-        const due = f.date.value ? (f.time.value ? `${f.date.value}T${f.time.value}` : f.date.value) : null;
-        const data = { title: f.title.value.trim(), notes: f.notes.value, due, remind: f.remind.checked, recurrence: due ? readRecurrence(f) : null };
+        const recurrence = readRecurrence(f);
+        let due = f.date.value ? (f.time.value ? `${f.date.value}T${f.time.value}` : f.date.value) : null;
+        if (recurrence) {
+          // una tarea periódica necesita fecha: la primera que toque a partir del día elegido (u hoy)
+          const first = AlexShared.recurrence.firstFrom(recurrence, f.date.value ? du.parseLocal(f.date.value) : new Date());
+          due = f.time.value ? `${du.toDateKey(first)}T${f.time.value}` : du.toDateKey(first);
+        }
+        const data = { title: f.title.value.trim(), notes: f.notes.value, due, remind: f.remind.checked, recurrence };
         if (!data.title) return false;
         if (task) await window.alex.tasks.update(task.id, data);
         else await window.alex.tasks.create(data);
@@ -137,6 +190,13 @@
         return true;
       },
       onDelete: task ? async () => { await window.Panel.deleteWithUndo('task', task); } : null,
+      extraButtons: task && task.recurrence && task.due && !task.done ? [{
+        label: 'Saltar esta vez', icon: 'repeat', title: 'Pasa a la siguiente fecha sin marcarla como hecha',
+        onClick: async () => {
+          const r = await window.alex.tasks.skip(task.id);
+          UI.toast(r && !r.done ? `Saltada. Siguiente: ${esc(du.shortWhen(r.due))}` : 'Era la última repetición');
+        },
+      }] : [],
     });
   }
 

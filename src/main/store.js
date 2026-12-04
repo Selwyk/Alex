@@ -159,22 +159,40 @@ class Store extends EventEmitter {
     return item;
   }
 
-  /** Completar una tarea. Si se repite, pasa a la siguiente fecha en lugar de cerrarse. */
-  toggleTask(id) {
+  /**
+   * Completar una tarea. Si se repite, pasa a la siguiente fecha en lugar de cerrarse.
+   * Si estaba atrasada, las repeticiones que ya pasaron se saltan: la siguiente es a partir de mañana.
+   */
+  toggleTask(id, now = new Date()) {
     const t = this.data.tasks.find((x) => x.id === id && !x.deletedAt);
     if (!t) return null;
-    if (!t.done && t.recurrence && t.due) {
-      const next = rec.nextAfter(t.due, t.recurrence, du.parseLocal(t.due));
-      const completions = (t.completions || 0) + 1;
-      if (next) {
-        // las repeticiones se cuentan desde la fecha original
-        const rule = { ...t.recurrence };
-        if (rule.count) rule.count = Math.max(1, rule.count - 1);
-        return this.update('task', id, { due: du.toLocalString(next, du.hasTime(t.due)), completions, recurrence: rule, notifiedFor: null });
-      }
-      return this.update('task', id, { done: true, doneAt: new Date().toISOString(), completions });
-    }
+    if (!t.done && t.recurrence && t.due) return this.advanceTask(t, { now, completed: true });
     return this.update('task', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() });
+  }
+
+  /** Saltar esta vez: una tarea periódica pasa a su siguiente fecha sin contar como hecha. */
+  skipTask(id, now = new Date()) {
+    const t = this.data.tasks.find((x) => x.id === id && !x.deletedAt);
+    if (!t || t.done || !t.recurrence || !t.due) return null;
+    return this.advanceTask(t, { now, completed: false });
+  }
+
+  advanceTask(t, { now, completed }) {
+    const due = du.parseLocal(t.due);
+    const endOfToday = du.addDays(du.startOfDay(now), 1);
+    // la siguiente después de la fecha actual y, si iba atrasada, después de hoy
+    const after = new Date(Math.max(due.getTime(), endOfToday.getTime() - 60000));
+    const next = rec.nextAfter(t.due, t.recurrence, after);
+    const completions = (t.completions || 0) + (completed ? 1 : 0);
+    const rule = { ...t.recurrence };
+    if (next && rule.count) {
+      // las repeticiones se cuentan desde la fecha original: se descuentan la actual y las saltadas
+      const used = rec.occurrences(t.due, t.recurrence, due, new Date(next.getTime() - 60000)).length || 1;
+      if (rule.count - used < 1) return this.update('task', t.id, { done: true, doneAt: new Date().toISOString(), completions });
+      rule.count -= used;
+    }
+    if (!next) return this.update('task', t.id, { done: true, doneAt: new Date().toISOString(), completions });
+    return this.update('task', t.id, { due: du.toLocalString(next, du.hasTime(t.due)), completions, recurrence: rule, notifiedFor: null });
   }
 
   /** Aplica cambios recibidos del servidor (gana el más reciente). No toca updatedAt. */

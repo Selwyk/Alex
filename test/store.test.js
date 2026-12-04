@@ -27,7 +27,7 @@ test('crea, edita y borra con marca (para sincronizar)', () => {
 test('completar una tarea que se repite la pasa a la siguiente fecha', () => {
   const s = tmpStore();
   const t = s.create('task', { title: 'Pastilla', due: '2026-12-04T08:00', remind: true, recurrence: { freq: 'daily', interval: 1 } });
-  const r = s.toggleTask(t.id);
+  const r = s.toggleTask(t.id, new Date(2026, 11, 4, 9, 0));
   assert.equal(r.done, false);
   assert.equal(r.due, '2026-12-05T08:00');
   assert.equal(r.completions, 1);
@@ -36,10 +36,46 @@ test('completar una tarea que se repite la pasa a la siguiente fecha', () => {
 test('la última repetición cierra la tarea', () => {
   const s = tmpStore();
   const t = s.create('task', { title: 'Fisio', due: '2026-12-07', recurrence: { freq: 'weekly', interval: 1, byWeekday: [1], count: 2 } });
-  let r = s.toggleTask(t.id);
+  let r = s.toggleTask(t.id, new Date(2026, 11, 7, 10, 0));
   assert.equal(r.due, '2026-12-14');
-  r = s.toggleTask(t.id);
+  r = s.toggleTask(t.id, new Date(2026, 11, 14, 10, 0));
   assert.equal(r.done, true);
+});
+
+test('una tarea periódica atrasada salta a la siguiente fecha a partir de mañana', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'Regar', due: '2026-12-01T09:00', recurrence: { freq: 'daily', interval: 1 } });
+  const r = s.toggleTask(t.id, new Date(2026, 11, 4, 12, 0));
+  assert.equal(r.due, '2026-12-05T09:00');
+  assert.equal(r.completions, 1);
+});
+
+test('completar antes de tiempo pasa a la siguiente después de su fecha', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'Basura', due: '2026-12-07T21:00', recurrence: { freq: 'weekly', interval: 1, byWeekday: [1] } });
+  const r = s.toggleTask(t.id, new Date(2026, 11, 4, 12, 0));
+  assert.equal(r.due, '2026-12-14T21:00');
+});
+
+test('saltar esta vez no cuenta como hecha y descuenta las repeticiones', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'Fichar', due: '2026-12-04T09:00', recurrence: { freq: 'weekly', interval: 1, byWeekday: [1, 2, 3, 4, 5], count: 3 } });
+  let r = s.skipTask(t.id, new Date(2026, 11, 4, 8, 0));
+  assert.equal(r.due, '2026-12-07T09:00');
+  assert.equal(r.completions || 0, 0);
+  assert.equal(r.recurrence.count, 2);
+  r = s.toggleTask(t.id, new Date(2026, 11, 7, 10, 0));
+  assert.equal(r.due, '2026-12-08T09:00');
+  r = s.toggleTask(t.id, new Date(2026, 11, 8, 10, 0));
+  assert.equal(r.done, true);
+  assert.equal(s.skipTask(t.id), null, 'una tarea terminada no se salta');
+});
+
+test('el último día de cada mes', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'Gastos', due: '2027-01-31', recurrence: { freq: 'monthly', interval: 1, byMonthDay: [-1] } });
+  const r = s.toggleTask(t.id, new Date(2027, 0, 31, 10, 0));
+  assert.equal(r.due, '2027-02-28');
 });
 
 test('guarda en disco y vuelve a cargar', () => {

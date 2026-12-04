@@ -84,12 +84,17 @@
     const rule = { freq, interval: Math.max(1, parseInt(r.INTERVAL || '1', 10)) };
     if (r.BYDAY) {
       const days = r.BYDAY.split(',').map((x) => /([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)/.exec(x)).filter(Boolean);
-      // "el primer lunes de cada mes" (con número) no se admite aún: se aproxima al mismo día del mes
       if (days.length && days.every((x) => !x[1]) && (freq === 'weekly' || freq === 'daily')) {
         rule.freq = 'weekly';
         rule.byWeekday = days.map((x) => WD[x[2]]);
+      } else if (freq === 'monthly' && days.length === 1) {
+        // "el primer lunes de cada mes": BYDAY=1MO o BYDAY=MO;BYSETPOS=1
+        const pos = parseInt(days[0][1] || r.BYSETPOS || '0', 10);
+        if (pos >= 1 && pos <= 5) Object.assign(rule, { byWeekday: [WD[days[0][2]]], bySetPos: pos });
+        else if (pos === -1) Object.assign(rule, { byWeekday: [WD[days[0][2]]], bySetPos: -1 });
       }
     }
+    if (freq === 'monthly' && r.BYMONTHDAY === '-1') rule.byMonthDay = [-1];
     if (r.COUNT) rule.count = parseInt(r.COUNT, 10);
     if (r.UNTIL) {
       const u = parseDate(r.UNTIL, {});

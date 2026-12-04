@@ -94,3 +94,74 @@ test('mensual', () => {
   assert.equal(r.recurrence.freq, 'monthly');
   assert.equal(r.start, '2027-01-01');
 });
+
+// ---------------------------------------------------------------- tareas periódicas
+
+test('todos los días laborables', () => {
+  const r = p('todos los días laborables a las 8 revisar el correo');
+  assert.equal(r.title, 'Revisar el correo');
+  assert.deepEqual(r.recurrence.byWeekday, [1, 2, 3, 4, 5]);
+  assert.equal(r.start, '2026-12-04T08:00');
+});
+
+test('todos los lunes a las 9', () => {
+  const r = p('recuérdame todos los lunes a las 9 sacar la basura');
+  assert.equal(r.kind, 'task');
+  assert.equal(r.title, 'Sacar la basura');
+  assert.deepEqual(r.recurrence, { freq: 'weekly', interval: 1, byWeekday: [1] });
+  assert.equal(r.start, '2026-12-07T09:00');
+});
+
+test('todas las mañanas, por las tardes', () => {
+  let r = p('todas las mañanas tomar vitaminas');
+  assert.equal(r.title, 'Tomar vitaminas');
+  assert.equal(r.recurrence.freq, 'daily');
+  assert.equal(r.start, '2026-12-04T09:00');
+  r = p('los martes por las tardes clase de guitarra');
+  assert.deepEqual(r.recurrence.byWeekday, [2]);
+  assert.equal(r.start, '2026-12-08T17:00');
+});
+
+test('tarea diaria y quincenal', () => {
+  let r = p('tarea diaria: meditar');
+  assert.equal(r.title, 'Meditar');
+  assert.equal(r.recurrence.freq, 'daily');
+  r = p('quincenalmente cortarme el pelo');
+  assert.equal(r.recurrence.freq, 'weekly');
+  assert.equal(r.recurrence.interval, 2);
+  r = p('escribir en mi diario');
+  assert.equal(r.recurrence, null, '"diario" como nombre no es una repetición');
+});
+
+test('los lunes cada dos semanas', () => {
+  const r = p('los lunes cada dos semanas a las 10 limpiar el coche');
+  assert.deepEqual(r.recurrence, { freq: 'weekly', interval: 2, byWeekday: [1] });
+  assert.equal(r.title, 'Limpiar el coche');
+});
+
+test('el último día de cada mes', () => {
+  const r = p('el último día de cada mes revisar gastos');
+  assert.equal(r.title, 'Revisar gastos');
+  assert.deepEqual(r.recurrence.byMonthDay, [-1]);
+  assert.equal(r.start, '2026-12-31');
+  const occ = occurrences(r.start, r.recurrence, new Date(2026, 0, 1), new Date(2027, 2, 31)).map((d) => d.getDate());
+  assert.deepEqual(occ, [31, 31, 28, 31]);
+});
+
+test('el primer lunes y el último viernes de cada mes', () => {
+  let r = p('el primer lunes de cada mes a las 20 reunión de vecinos');
+  assert.equal(r.kind, 'event');
+  assert.equal(r.title, 'Reunión de vecinos');
+  assert.deepEqual(r.recurrence, { freq: 'monthly', interval: 1, byWeekday: [1], bySetPos: 1 });
+  assert.equal(r.start, '2026-12-07T20:00');
+  let occ = occurrences(r.start, r.recurrence, new Date(2026, 0, 1), new Date(2027, 2, 31)).map((d) => d.getDate());
+  assert.deepEqual(occ, [7, 4, 1, 1]);
+  assert.match(r.summary, /el primer lunes de cada mes/);
+
+  r = p('el último viernes de cada mes cerrar facturas');
+  assert.equal(r.title, 'Cerrar facturas');
+  assert.equal(r.recurrence.bySetPos, -1);
+  assert.equal(r.start, '2026-12-25');
+  occ = occurrences(r.start, r.recurrence, new Date(2026, 0, 1), new Date(2027, 1, 28)).map((d) => d.getDate());
+  assert.deepEqual(occ, [25, 29, 26]);
+});
