@@ -14,6 +14,7 @@ const { Store } = require('./store');
 const { Calendars, normalizeUrl } = require('./calendars');
 const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
+const dataMode = require('./datamode');
 const { AiManager } = require('./ai/manager');
 const speech = require('./speech');
 const { parse } = require('../shared/parser');
@@ -204,7 +205,7 @@ function panelBoundsFor(center) {
   return { x, y, width: w, height: h };
 }
 
-function openPanel() {
+function openPanel(view) {
   if (!panel) createPanel();
   if (panelOpen) { panel.focus(); return; }
   panelOpen = true;
@@ -212,7 +213,7 @@ function openPanel() {
   const b = panelBoundsFor(c);
   panel.setBounds(b);
   panel.setAlwaysOnTop(!!store.settings.alwaysOnTop, 'floating');
-  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height });
+  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height, view: typeof view === 'string' ? view : undefined });
   // un instante para que el panel pinte su estado inicial (encogido) antes de mostrarse
   setTimeout(() => {
     if (!panelOpen || !panel) return;
@@ -417,6 +418,11 @@ function registerIpc() {
   ipcMain.handle('sync:login', (_e, data) => sync.login(data));
   ipcMain.handle('sync:logout', () => sync.logout());
   ipcMain.handle('sync:now', () => sync.run());
+  ipcMain.handle('sync:set-mode', async (_e, mode) => {
+    const st = await sync.setMode(mode);
+    send(panel, 'settings:changed', store.settings);
+    return st;
+  });
 
   ipcMain.handle('calendars:refresh', (_e, id) => (id ? calendars.refresh(id) : calendars.refreshAll()));
 
@@ -530,6 +536,9 @@ function registerIpc() {
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   store.on('change', pushData);
+  // primer arranque: modo de datos elegido en el instalador
+  const firstMode = dataMode.initialMode(store.settings, dataMode.defaultInstallFile(process.execPath));
+  if (firstMode) store.setSettings({ dataMode: firstMode });
   alerts = new Alerts(store);
   alerts.registerChannel(desktopChannel());
   alerts.on('change', onAlertsChanged);
@@ -561,6 +570,8 @@ app.whenReady().then(() => {
   });
 
   if (process.argv.includes('--open')) setTimeout(openPanel, 800);
+  // si al instalar se eligió sincronizar, la primera vez se abre Alex en Ajustes para conectar el servidor
+  else if (firstMode === 'sync' && !sync.status().connected) setTimeout(() => openPanel('ajustes'), 1500);
 });
 
 app.on('before-quit', () => {

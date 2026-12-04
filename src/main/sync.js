@@ -83,9 +83,16 @@ class Sync {
   status() {
     const c = this.cfg;
     return {
-      connected: !!(c.enabled && c.tokenEnc), serverUrl: c.serverUrl || '', username: c.username || '',
+      mode: this.mode(), connected: !!(c.enabled && c.tokenEnc) && this.mode() === 'sync', serverUrl: c.serverUrl || '', username: c.username || '',
       fingerprint: c.fingerprint || '', lastSyncAt: c.lastSyncAt || null, lastError: c.lastError || null, running: this.running,
     };
+  }
+
+  /** 'local': solo este dispositivo, Alex no se conecta a ningún servidor. 'sync': con el servidor. */
+  mode() { return this.store.settings.dataMode === 'local' ? 'local' : 'sync'; }
+
+  ensureSyncMode() {
+    if (this.mode() === 'local') throw new Error('Alex está en modo «Solo este dispositivo». Cámbialo en Ajustes › Tus datos para conectar con un servidor.');
   }
 
   token() {
@@ -110,6 +117,7 @@ class Sync {
 
   /** Paso 1: comprobar que en esa dirección hay un servidor de Alex y obtener la huella de su certificado. */
   async check(serverUrl) {
+    this.ensureSyncMode();
     const url = normalizeServerUrl(serverUrl);
     const r = await request(url, '/api/health');
     if (r.status !== 200 || r.body.name !== 'alex-server') throw new Error('En esa dirección no hay un servidor de Alex');
@@ -118,6 +126,7 @@ class Sync {
 
   /** Paso 2: iniciar sesión, fijando la huella comprobada en el paso 1. */
   async login({ serverUrl, fingerprint, username, password, code }) {
+    this.ensureSyncMode();
     const url = normalizeServerUrl(serverUrl);
     const r = await request(url, '/api/login', {
       method: 'POST', fingerprint: fingerprint || undefined,
@@ -127,9 +136,18 @@ class Sync {
     const tokenEnc = safeStorage.isEncryptionAvailable()
       ? `enc:${safeStorage.encryptString(r.body.token).toString('base64')}`
       : `raw:${r.body.token}`;
-    // al conectar por primera vez se envía todo lo local y se recibe todo lo del servidor
+    // al conectar (también al pasar de «solo este dispositivo» a sincronizar) se envía todo lo local y se recibe todo lo del servidor
     this.setCfg({ enabled: true, serverUrl: url, fingerprint: fingerprint || r.fingerprint || '', username: r.body.username, tokenEnc, cursor: 0, lastPushAt: '', lastError: null });
     await this.run();
+    return this.status();
+  }
+
+  /** Cambia entre «solo este dispositivo» y «sincronizar». Los datos locales no se tocan. */
+  async setMode(mode) {
+    if (mode !== 'local' && mode !== 'sync') throw new Error('Modo no válido');
+    if (mode === 'local' && this.status().connected) await this.logout();
+    this.store.setSettings({ dataMode: mode });
+    this.onStatus(this.status());
     return this.status();
   }
 
