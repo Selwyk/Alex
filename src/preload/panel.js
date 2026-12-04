@@ -72,6 +72,8 @@ contextBridge.exposeInMainWorld('alex', {
   hidden: () => ipcRenderer.send('panel:hidden'),
   close: () => ipcRenderer.send('panel:close'),
   pin: (pinned) => ipcRenderer.send('panel:pin', pinned),
+  dragStart: () => ipcRenderer.send('panel:drag-start'),
+  dragEnd: () => ipcRenderer.send('panel:drag-end'),
   openDataFolder: invoke('app:open-data-folder'),
   exportData: invoke('app:export'),
   quit: invoke('app:quit'),

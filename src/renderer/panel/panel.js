@@ -261,6 +261,30 @@
 
   // ------------------------------------------------------------ ventana
   document.getElementById('close').addEventListener('click', () => window.alex.close());
+
+  /* Mover el panel: se arrastra desde el menú, la cabecera y los huecos vacíos (también alrededor de la caja de órdenes),
+     nunca desde botones, campos o tarjetas. */
+  const DRAG_ZONES = '.sidebar, .topbar';
+  const NO_DRAG = 'button, input, select, textarea, a, label, [contenteditable], [data-no-drag], .nav-item';
+  panelEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || modalOpen) return;
+    const t = e.target;
+    if (t.closest(NO_DRAG)) return;
+    const gap = t === panelEl || t.matches('.main, .view, .scroll, .settings');
+    if (!gap && !t.closest(DRAG_ZONES)) return;
+    e.preventDefault();
+    try { panelEl.setPointerCapture(e.pointerId); } catch (_) { /* nada */ }
+    panelEl.classList.add('moving');
+    window.alex.dragStart();
+    const end = () => {
+      panelEl.classList.remove('moving');
+      window.alex.dragEnd();
+      panelEl.removeEventListener('pointerup', end);
+      panelEl.removeEventListener('pointercancel', end);
+    };
+    panelEl.addEventListener('pointerup', end);
+    panelEl.addEventListener('pointercancel', end);
+  });
   const pinBtn = document.getElementById('pin');
   pinBtn.addEventListener('click', () => {
     const on = pinBtn.getAttribute('aria-pressed') !== 'true';

@@ -49,6 +49,7 @@ let panel = null;
 let tray = null;
 let panelOpen = false;
 let panelPinned = false;
+let panelDrag = null; // { startX, startY, x, y, width, height } mientras se arrastra el panel
 let quitting = false;
 let drag = null;
 let hoverSince = 0;
@@ -173,6 +174,10 @@ function startCursorLoop() {
         hoverSince = 0;
         send(mascot, 'mascot:hover', false);
       }
+    }
+
+    if (panelDrag && panel && moved) {
+      panel.setBounds({ x: Math.round(panelDrag.x + p.x - panelDrag.startX), y: Math.round(panelDrag.y + p.y - panelDrag.startY), width: panelDrag.width, height: panelDrag.height });
     }
 
     if (panelOpen && panel && moved) {
@@ -517,6 +522,14 @@ function registerIpc() {
   ipcMain.on('panel:hidden', () => finishClose());
   ipcMain.on('panel:close', () => closePanel());
   ipcMain.on('panel:pin', (_e, pinned) => { panelPinned = !!pinned; });
+  // arrastrar el panel por la cabecera (a mano, como la mascota: -webkit-app-region falla con ventanas transparentes animadas)
+  ipcMain.on('panel:drag-start', () => {
+    if (!panel) return;
+    const p = screen.getCursorScreenPoint();
+    const b = panel.getBounds();
+    panelDrag = { startX: p.x, startY: p.y, x: b.x, y: b.y, width: b.width, height: b.height };
+  });
+  ipcMain.on('panel:drag-end', () => { panelDrag = null; });
   ipcMain.on('panel:open', () => openPanel());
 
   ipcMain.on('mascot:drag-start', (_e, { offsetX, offsetY }) => {

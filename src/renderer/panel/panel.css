@@ -24,8 +24,7 @@ code { font-family: Consolas, monospace; font-size: 12px; background: var(--surf
 .panel.content-in .sidebar, .panel.content-in .main { opacity: 1; }
 
 /* ------------------------------------------------------------ menú lateral */
-.sidebar { width: 236px; flex: none; padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); border-right: 1px solid var(--border); -webkit-app-region: drag; }
-.sidebar button { -webkit-app-region: no-drag; }
+.sidebar { width: 236px; flex: none; padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 6px; background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 100%); border-right: 1px solid var(--border); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 16px; }
 .avatar { width: 64px; height: 64px; flex: none; }
 .brand-name { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.2px; }
@@ -52,10 +51,12 @@ code { font-family: Consolas, monospace; font-size: 12px; background: var(--surf
 
 /* ------------------------------------------------------------ zona principal */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px 26px 0; position: relative; }
-.topbar { display: flex; align-items: flex-start; justify-content: space-between; -webkit-app-region: drag; }
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; cursor: grab; }
+.brand { cursor: grab; }
+.panel.moving, .panel.moving * { cursor: grabbing !important; user-select: none; }
 .topbar h1 { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.5px; }
 .topbar p { margin: 2px 0 0; color: var(--muted); }
-.window-actions { display: flex; gap: 6px; -webkit-app-region: no-drag; }
+.window-actions { display: flex; gap: 6px; cursor: default; }
 .icon-btn { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--muted); transition: background .15s, color .15s; }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 .icon-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
