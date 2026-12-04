@@ -44,6 +44,15 @@ contextBridge.exposeInMainWorld('alex', {
     now: invoke('sync:now'),
     onStatus: on('sync:status'),
   },
+  ai: {
+    status: invoke('ai:status'),
+    install: invoke('ai:install'),
+    cancel: invoke('ai:cancel'),
+    remove: invoke('ai:remove'),
+    openFolder: invoke('ai:open-folder'),
+    onStatus: on('ai:status'),
+    transcribe: invoke('voice:transcribe'),
+  },
   // órdenes
   preview: invoke('command:preview'),
   run: invoke('command:run'),

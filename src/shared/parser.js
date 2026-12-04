@@ -105,7 +105,7 @@
     let m;
     if ((m = c.take(`${B}(?:de\\s+lunes\\s+a\\s+viernes|entre\\s+semana|(?:los\\s+|cada\\s+)?dias?\\s+laborables?)${E}`))) {
       rule = { freq: 'weekly', interval: 1, byWeekday: [1, 2, 3, 4, 5] };
-    } else if ((m = c.take(`${B}(?:los\\s+)?fines?\\s+de\\s+semana${E}`))) {
+    } else if ((m = c.take(`${B}(?:(?:todos\\s+)?los\\s+fines\\s+de\\s+semana|cada\\s+fin\\s+de\\s+semana)${E}`))) {
       rule = { freq: 'weekly', interval: 1, byWeekday: [6, 0] };
     } else if ((m = c.take(`${B}(?:cada|todos\\s+los|todas\\s+las|los)\\s+(${WD_LIST})${E}`))) {
       rule = { freq: 'weekly', interval: 1, byWeekday: wdList(m[1]) };
@@ -198,7 +198,7 @@
         return { start, end };
       }
     }
-    if ((m = c.take(`${B}(?:a|para|sobre|hacia)\\s+(?:las?\\s+)${HOUR}(${FRAC})(${PERIOD})(?:\\s*h(?:oras|rs)?)?${E}`))) {
+    if ((m = c.take(`${B}(?:a\\s+eso\\s+de|alrededor\\s+de|a|para|sobre|hacia)\\s+(?:las?\\s+)${HOUR}(${FRAC})(${PERIOD})(?:\\s*h(?:oras|rs)?)?${E}`))) {
       const t = hourFromMatch(m[1], m[2], (m[3] || '').trim(), (m[4] || '').trim(), true);
       if (t) return { start: t };
     }
@@ -279,6 +279,7 @@
       return { date: du.addMonths(today, n) };
     }
     if ((m = c.take(`${B}(?:dentro\\s+de|en)\\s+media\\s+hora${E}`))) return { date: new Date(now.getTime() + 30 * 60000), exactTime: true };
+    if (c.take(`${B}(?:el\\s+|este\\s+)?(?:finde|fin\\s+de\\s+semana)(?:\\s+que\\s+viene)?${E}`)) return { date: nextWeekday(now, 6, true) };
     if (c.take(`${B}(?:la\\s+semana\\s+que\\s+viene|la\\s+proxima\\s+semana)${E}`)) return { date: nextWeekday(now, 1) };
     if (c.take(`${B}(?:el\\s+mes\\s+que\\s+viene|el\\s+proximo\\s+mes)${E}`)) return { date: new Date(today.getFullYear(), today.getMonth() + 1, 1) };
     if ((m = c.take(`${B}el\\s+(?:dia\\s+)?(\\d{1,2}|${NUM})${E}(?!\\s*(?:h|:|horas|minutos|veces))`))) {
@@ -308,6 +309,8 @@
     }
     return null;
   }
+
+  const LEFTOVER_RE = new RegExp(`${B}(?:\\d{1,2}(?::\\d{2})?|lunes|martes|miercoles|jueves|viernes|sabados?|domingos?|manana|tarde|noche|mediodia|semanas?|mes(?:es)?|horas?|minutos?|dias?|cada|todos|todas|proximo|proxima|siguiente|hasta|durante|veces|${MES})${E}`, 'g');
 
   function cleanTitle(raw) {
     let t = raw.replace(/\s+/g, ' ').trim();
@@ -437,6 +440,12 @@
       remind: intent === 'task' ? hasTime : true,
       confidence: (startDate ? 0.5 : 0.2) + (title && !/^(Tarea|Evento)$/.test(title) ? 0.4 : 0) + (hasTime ? 0.1 : 0),
     };
+    // si en el título quedan palabras de fecha, hora o repetición, probablemente no se entendió del todo
+    const leftovers = normalize(title).match(LEFTOVER_RE);
+    if (leftovers) {
+      result.confidence = Math.max(0.1, result.confidence - 0.45);
+      result.leftovers = [...new Set(leftovers.map((w) => w.trim()))];
+    }
     result.summary = summarize(result, now);
     return result;
   }
