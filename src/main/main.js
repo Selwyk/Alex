@@ -4,6 +4,7 @@
  * Dos ventanas:
  *   - mascota: pequeña, transparente, sin marco; se arrastra y sigue el cursor con los ojos.
  *   - panel:   la aplicación; aparece "creciendo" desde la posición de la mascota.
+ * Y además un post-it por cada nota que se saque al escritorio (ver stickies.js).
  */
 const path = require('path');
 const fs = require('fs');
@@ -14,10 +15,12 @@ const { Store } = require('./store');
 const { Calendars, normalizeUrl } = require('./calendars');
 const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
+const { Stickies } = require('./stickies');
 const dataMode = require('./datamode');
 const { AiManager } = require('./ai/manager');
 const speech = require('./speech');
 const { parse } = require('../shared/parser');
+const notesUtil = require('../shared/notes');
 const du = require('../shared/dateutil');
 const rec = require('../shared/recurrence');
 
@@ -44,6 +47,7 @@ let calendars;
 let alerts;
 let sync;
 let ai;
+let stickies;
 let mascot = null;
 let panel = null;
 let tray = null;
@@ -265,6 +269,17 @@ function finishClose() {
   }
 }
 
+/* «Abrir en Alex» desde un post-it: abre el panel en Notas con esa nota en el editor. */
+function openNoteInAlex(id) {
+  if (panelOpen && panel) {
+    send(panel, 'panel:show-note', id);
+    panel.show();
+    panel.focus();
+    return;
+  }
+  openPanel('notas', `note:${id}`);
+}
+
 // ------------------------------------------------------------------ bandeja del sistema
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
@@ -272,6 +287,8 @@ function buildTrayMenu() {
     { type: 'separator' },
     { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
+    { label: 'Mostrar notas en el escritorio', type: 'checkbox', checked: store.settings.showStickies !== false, click: (i) => applySettings({ showStickies: i.checked }) },
+    { label: 'Nueva nota en el escritorio', click: () => stickies.createNote(null) },
     { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
     { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); moveMascot(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
     { type: 'separator' },
@@ -307,6 +324,7 @@ function applySettings(patch) {
   if ('launchAtLogin' in patch && app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin });
   }
+  if ('showStickies' in patch && stickies) stickies.reconcile();
   if ('theme' in patch || 'customThemes' in patch) sendTheme(mascot);
   if (patch.ai && ai) {
     if ('llmModel' in patch.ai) ai.modelChanged('llm');
@@ -461,8 +479,44 @@ function registerIpc() {
   ipcMain.handle('event:delete', (_e, id) => store.remove('event', id));
   ipcMain.handle('item:restore', (_e, kind, id) => store.restore(kind, id));
 
-  ipcMain.handle('command:preview', (_e, text) => parse(text));
+  // notas y post-its
+  ipcMain.handle('note:create', (_e, data, opts = {}) => {
+    const n = store.create('note', data);
+    if (opts.sticky) stickies.show(n.id);
+    return n;
+  });
+  ipcMain.handle('note:update', (_e, id, patch) => store.update('note', id, patch));
+  ipcMain.handle('note:delete', (_e, id) => store.remove('note', id));
+  ipcMain.handle('note:sticky', (_e, id, on) => (on ? stickies.show(id) : stickies.hide(id)));
+  ipcMain.handle('note:on-top', (_e, id, on) => stickies.setOnTop(id, !!on));
+
+  // desde el propio post-it (la nota se averigua por la ventana que llama)
+  const fromSticky = (fn) => (e, ...args) => {
+    const id = stickies.idFor(e.sender);
+    return id ? fn(id, ...args) : null;
+  };
+  ipcMain.handle('sticky:get', fromSticky((id) => stickies.payload(id)));
+  ipcMain.handle('sticky:update', fromSticky((id, patch) => store.update('note', id, patch)));
+  ipcMain.handle('sticky:on-top', fromSticky((id, on) => stickies.setOnTop(id, !!on)));
+  ipcMain.handle('sticky:hide', fromSticky((id) => stickies.hide(id)));
+  ipcMain.handle('sticky:new', fromSticky((id) => stickies.createNote(id) && true));
+  ipcMain.handle('sticky:menu', fromSticky((id) => stickies.menu(id)));
+  ipcMain.handle('sticky:open-in-alex', fromSticky((id) => openNoteInAlex(id)));
+
+  ipcMain.handle('command:preview', (_e, text) => {
+    const nc = notesUtil.parseCommand(text);
+    if (nc) return { kind: 'note', title: nc.text, summary: `${nc.sticky ? 'Post-it' : 'Nota'} «${nc.text.split('\n')[0].slice(0, 80)}»`, confidence: 1 };
+    return parse(text);
+  });
   ipcMain.handle('command:run', async (_e, text) => {
+    // «nota: …» o «post-it: …»
+    const nc = notesUtil.parseCommand(text);
+    if (nc) {
+      const item = store.create('note', { text: nc.text });
+      if (nc.sticky) stickies.show(item.id, { focus: false });
+      mascotExpression('happy', 2200);
+      return { parsed: { kind: 'note', title: nc.text, summary: `${nc.sticky ? 'Post-it en el escritorio' : 'Nota guardada'}: «${nc.text.slice(0, 80)}»`, source: 'rules' }, item };
+    }
     let r = parse(text);
     // reglas primero; si no está seguro, el modelo local (si está instalado y activado)
     const aiCfg = store.settings.ai || {};
@@ -583,12 +637,16 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission !== 'media' || (!!wc && wc.getURL().startsWith('file://')));
   sync = new Sync(store, (st) => send(panel, 'sync:status', st));
   sync.start();
+  stickies = new Stickies(store, { root: ROOT, iconPath: iconPath() || undefined, onOpenInAlex: openNoteInAlex });
+  store.on('change', () => stickies.reconcile());
+  store.on('sticky', () => pushData());
 
   registerIpc();
   createMascot();
   createPanel();
   createTray();
   startCursorLoop();
+  stickies.reconcile(); // vuelven los post-its que estaban en el escritorio
 
   checkReminders();
   setInterval(checkReminders, 20000);
@@ -617,6 +675,7 @@ app.on('before-quit', () => {
   quitting = true;
   speech.stop();
   if (ai) ai.stopAll();
+  if (stickies) stickies.closeAll();
   if (store) store.save(true);
 });
 

@@ -23,6 +23,14 @@ contextBridge.exposeInMainWorld('alex', {
     update: invoke('event:update'),
     remove: invoke('event:delete'),
   },
+  notes: {
+    create: invoke('note:create'),
+    update: invoke('note:update'),
+    remove: invoke('note:delete'),
+    setSticky: invoke('note:sticky'),
+    setOnTop: invoke('note:on-top'),
+  },
+  onShowNote: on('panel:show-note'),
   restore: invoke('item:restore'),
   calendars: {
     add: invoke('calendars:add'),

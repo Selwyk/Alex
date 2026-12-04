@@ -187,6 +187,44 @@
     syncAllDay();
   }
 
+  /* Nota: título, texto, color y cómo se ve como post-it en el escritorio de este equipo. */
+  function openNote(note) {
+    const N = AlexShared.notes;
+    const n = note || { title: '', text: '', color: N.DEFAULT_COLOR };
+    const st = (note && UI.state.stickies[note.id]) || { open: false, onTop: true };
+    const deskOn = !!st.open && UI.state.settings.showStickies !== false;
+    const form = open({
+      title: note ? 'Editar nota' : 'Nueva nota',
+      body: `
+        <div class="field wide"><label>Título</label><input name="title" maxlength="300" value="${esc(n.title || '')}" placeholder="Opcional" /></div>
+        <div class="field wide"><label>Nota</label><textarea name="text" rows="6" maxlength="20000" placeholder="Lo que se te ocurra…">${esc(n.text || '')}</textarea></div>
+        <div class="field wide"><label>Color</label>
+          <div class="swatches">
+            ${N.COLORS.map((c) => `<label class="swatch" title="${esc(c.name)}"><input type="radio" name="color" value="${c.id}" ${N.color(n.color).id === c.id ? 'checked' : ''}/><span style="background:${c.bg}"></span></label>`).join('')}
+          </div>
+        </div>
+        <label class="toggle wide"><input type="checkbox" name="desk" ${deskOn ? 'checked' : ''}/><span class="switch"></span>Mostrar como post-it en el escritorio</label>
+        <label class="toggle wide"><input type="checkbox" name="onTop" ${st.onTop !== false ? 'checked' : ''}/><span class="switch"></span>Post-it siempre encima de las demás ventanas</label>
+        <p class="field-hint wide">El post-it se mueve arrastrando su franja de arriba y cambia de tamaño desde los bordes. Su sitio se recuerda en este equipo.</p>`,
+      onSave: async (f) => {
+        const data = { title: f.title.value.trim(), text: f.text.value, color: f.color.value };
+        if (!note && !data.title && !data.text.trim()) return false;
+        const desk = f.desk.checked;
+        const onTop = f.onTop.checked;
+        let saved = note;
+        if (note) await window.alex.notes.update(note.id, data);
+        else saved = await window.alex.notes.create(data);
+        if (onTop !== (st.onTop !== false)) await window.alex.notes.setOnTop(saved.id, onTop);
+        if (desk !== deskOn) await window.alex.notes.setSticky(saved.id, desk);
+        UI.toast(note ? 'Nota guardada' : `Nota «${esc(N.label(saved))}» creada${desk ? ' y puesta en el escritorio' : ''}`);
+        return true;
+      },
+      onDelete: note ? async () => { await window.Panel.deleteWithUndo('note', note); } : null,
+    });
+    if (!note) setTimeout(() => form.text.focus(), 40);
+    return form;
+  }
+
   /* Evento de un calendario externo: solo se puede ver. */
   function showExternal(ev) {
     if (!ev) return;
@@ -216,5 +254,5 @@
     backdrop.querySelector('[data-close]').focus();
   }
 
-  window.Editor = { openTask, openEvent, showExternal };
+  window.Editor = { openTask, openEvent, openNote, showExternal };
 })();

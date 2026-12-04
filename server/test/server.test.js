@@ -77,6 +77,14 @@ test('sincroniza entre dos dispositivos y gana el último cambio', () => withSer
   assert.equal(r.body.applied, 0);
   assert.equal(r.body.changes.at(-1).item.title, 'Comprar pan integral');
 
+  // notas: también se guardan, y el servidor dice qué tipos acepta
+  const note = { id: 'n1', title: 'Ideas', text: 'Pintar el salón', color: 'lima', updatedAt: '2026-12-03T12:00:00.000Z', deletedAt: null, deviceId: 'pc' };
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'note', item: note }] }, pc);
+  assert.equal(r.body.applied, 1);
+  assert.ok(r.body.kinds.includes('note'));
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [] }, movil);
+  assert.equal(r.body.changes.find((c) => c.kind === 'note').item.text, 'Pintar el salón');
+
   // datos no válidos se ignoran
   r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'otro', item: task }, { kind: 'task', item: { id: 5 } }] }, pc);
   assert.equal(r.body.applied, 0);
