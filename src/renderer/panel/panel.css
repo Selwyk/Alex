@@ -342,3 +342,11 @@ input:focus-visible + .switch { box-shadow: 0 0 0 3px var(--accent-soft); }
 .bar { height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; margin-top: 4px; }
 .bar > span { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
 .pill-ok { font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent); padding: 2px 8px; border-radius: 99px; }
+
+/* servicios de pago (opcionales) en Ajustes › Inteligencia */
+.cloud-box { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.cloud-head { display: flex; flex-direction: column; gap: 4px; padding: 0 4px 6px; }
+.cloud-head b .ico { width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; }
+.cloud-head small { color: var(--muted); font-size: 12px; }
+.cloud-box .ai-row:first-of-type { border-top: 1px solid var(--border); }
+.key-form { margin-top: 0; flex: 0 1 300px; }

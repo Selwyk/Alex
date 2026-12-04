@@ -16,6 +16,7 @@ const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
 const dataMode = require('./datamode');
 const { AiManager } = require('./ai/manager');
+const { PROVIDERS: cloudProviders } = require('./ai/cloud');
 const speech = require('./speech');
 const { parse } = require('../shared/parser');
 const du = require('../shared/dateutil');
@@ -465,15 +466,15 @@ function registerIpc() {
   ipcMain.handle('command:preview', (_e, text) => parse(text));
   ipcMain.handle('command:run', async (_e, text) => {
     let r = parse(text);
-    // reglas primero; si no está seguro, el modelo local (si está instalado y activado)
+    // reglas primero; si no está seguro, la IA (local, o de pago si se eligió en Ajustes)
     const aiCfg = store.settings.ai || {};
-    if (aiCfg.llmEnabled && ai.installed('llm') && (aiCfg.llmMode === 'always' || r.confidence < 0.6)) {
+    if (aiCfg.llmEnabled && ai.canUnderstand() && (aiCfg.llmMode === 'always' || r.confidence < 0.6)) {
       mascotExpression('thinking', 30000);
       try {
         const smart = await ai.understand(text);
         if (smart) r = smart;
       } catch (err) {
-        console.error('IA local:', err.message);
+        console.error('IA:', err.message);
       }
     }
     if (/^(Tarea|Evento)$/.test(r.title) && !r.start) { mascotExpression('curious', 1500); return { parsed: r, item: null }; }
@@ -492,10 +493,17 @@ function registerIpc() {
   ipcMain.handle('ai:install', (_e, kind) => ai.install(kind));
   ipcMain.handle('ai:cancel', (_e, kind) => ai.cancel(kind));
   ipcMain.handle('ai:remove', (_e, kind) => ai.remove(kind));
+  ipcMain.handle('ai:set-key', (_e, provider, key) => ai.setKey(provider, key));
+  ipcMain.handle('ai:remove-key', (_e, provider) => ai.removeKey(provider));
+  ipcMain.handle('ai:key-page', (_e, provider) => {
+    const p = cloudProviders[provider];
+    if (p) shell.openExternal(p.keyUrl);
+  });
   ipcMain.handle('ai:open-folder', () => { fs.mkdirSync(ai.dir, { recursive: true }); shell.openPath(ai.dir); });
   ipcMain.handle('voice:transcribe', async (_e, wav) => {
     try {
-      return { text: await ai.transcribe(Buffer.from(wav)) };
+      const text = await ai.transcribe(Buffer.from(wav), store.settings.voiceEngine);
+      return text ? { text } : { error: 'no-speech' };
     } catch (err) {
       return { error: 'failed', detail: err.message };
     }
