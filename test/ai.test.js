@@ -44,3 +44,12 @@ test('WAV de 16 bits con cabecera correcta', () => {
   assert.equal(v.getInt16(48, true), -32768);
   assert.equal(wav.resample(new Float32Array(48), 48000, 16000).length, 16);
 });
+
+test('el modelo puede pedir "el último viernes de cada mes" o "el último día"', () => {
+  let r = prompt.toResult({ kind: 'task', title: 'Facturas', date: null, time: null, endTime: null, repeat: { freq: 'monthly', interval: 1, weekdays: [5], setPos: -1 } }, NOW);
+  assert.deepEqual(r.recurrence, { freq: 'monthly', interval: 1, byWeekday: [5], bySetPos: -1 });
+  assert.equal(r.start, '2026-12-25');
+  r = prompt.toResult({ kind: 'task', title: 'Gastos', date: null, time: null, endTime: null, repeat: { freq: 'monthly', monthDay: -1 } }, NOW);
+  assert.deepEqual(r.recurrence.byMonthDay, [-1]);
+  assert.equal(r.start, '2026-12-31');
+});

@@ -158,8 +158,8 @@ button.card:hover { transform: translateY(-3px); border-color: rgba(var(--accent
 
 /* ------------------------------------------------------------ tareas */
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 16px; }
-.tab { padding: 6px 12px; border-radius: 12px; color: var(--muted); font-weight: 500; font-size: 13px; display: flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
+.tabs { display: flex; gap: 4px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 16px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.tab { padding: 6px 10px; white-space: nowrap; border-radius: 12px; color: var(--muted); font-weight: 500; font-size: 13px; display: flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
 .tab:hover { color: var(--text); }
 .tab.active { background: var(--surface-3); color: var(--text); }
 .tab .count { font-size: 11px; color: var(--faint); }
@@ -175,7 +175,7 @@ button.card:hover { transform: translateY(-3px); border-color: rgba(var(--accent
 .group.today .group-label { color: var(--accent); }
 
 /* ------------------------------------------------------------ botones */
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; transition: transform .15s, background .15s; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--border); font-weight: 600; white-space: nowrap; transition: transform .15s, background .15s; }
 .btn:hover { background: var(--surface-3); }
 .btn:active { transform: scale(.97); }
 .btn .ico { width: 16px; height: 16px; }
@@ -272,6 +272,9 @@ input:focus-visible + .switch { box-shadow: 0 0 0 3px var(--accent-soft); }
 .wd input { position: absolute; opacity: 0; }
 .wd span { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-weight: 650; font-size: 13px; cursor: pointer; transition: all .15s; }
 .wd input:checked + span { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+.with-unit { display: flex; align-items: center; gap: 8px; }
+.with-unit input { width: 76px; }
+.with-unit .unit { color: var(--muted); font-size: 13px; }
 
 /* ------------------------------------------------------------ avisos */
 .toasts { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; z-index: 30; pointer-events: none; }

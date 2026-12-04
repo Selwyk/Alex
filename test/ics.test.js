@@ -64,3 +64,11 @@ test('convierte UTC y zonas horarias a hora local', () => {
   const unknown = ics.parseDate('20260715T140000', { TZID: 'Romance Standard Time' });
   assert.equal(unknown.value, '2026-07-15T14:00');
 });
+
+test('importa "el primer lunes" y "el último día" de cada mes', () => {
+  const { parse } = require('../src/shared/ics');
+  const cal = (rrule) => `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261207\r\nSUMMARY:X\r\nRRULE:${rrule}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
+  assert.deepEqual(parse(cal('FREQ=MONTHLY;BYDAY=1MO'))[0].recurrence, { freq: 'monthly', interval: 1, byWeekday: [1], bySetPos: 1 });
+  assert.deepEqual(parse(cal('FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1'))[0].recurrence, { freq: 'monthly', interval: 1, byWeekday: [5], bySetPos: -1 });
+  assert.deepEqual(parse(cal('FREQ=MONTHLY;BYMONTHDAY=-1'))[0].recurrence, { freq: 'monthly', interval: 1, byMonthDay: [-1] });
+});
