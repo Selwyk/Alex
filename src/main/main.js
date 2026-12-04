@@ -205,7 +205,7 @@ function panelBoundsFor(center) {
   return { x, y, width: w, height: h };
 }
 
-function openPanel(view) {
+function openPanel(view, focus) {
   if (!panel) createPanel();
   if (panelOpen) { panel.focus(); return; }
   panelOpen = true;
@@ -213,7 +213,7 @@ function openPanel(view) {
   const b = panelBoundsFor(c);
   panel.setBounds(b);
   panel.setAlwaysOnTop(!!store.settings.alwaysOnTop, 'floating');
-  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height, view: typeof view === 'string' ? view : undefined });
+  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height, view: typeof view === 'string' ? view : undefined, focus: typeof focus === 'string' ? focus : undefined });
   // un instante para que el panel pinte su estado inicial (encogido) antes de mostrarse
   setTimeout(() => {
     if (!panelOpen || !panel) return;
@@ -537,8 +537,10 @@ app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   store.on('change', pushData);
   // primer arranque: modo de datos elegido en el instalador
-  const firstMode = dataMode.initialMode(store.settings, dataMode.defaultInstallFile(process.execPath));
+  const installFile = dataMode.defaultInstallFile(process.execPath);
+  const firstMode = dataMode.initialMode(store.settings, installFile);
   if (firstMode) store.setSettings({ dataMode: firstMode });
+  const firstInstall = firstMode ? dataMode.readInstallFile(installFile) : { ai: false, voice: false };
   alerts = new Alerts(store);
   alerts.registerChannel(desktopChannel());
   alerts.on('change', onAlertsChanged);
@@ -571,7 +573,14 @@ app.whenReady().then(() => {
 
   if (process.argv.includes('--open')) setTimeout(openPanel, 800);
   // si al instalar se eligió sincronizar, la primera vez se abre Alex en Ajustes para conectar el servidor
-  else if (firstMode === 'sync' && !sync.status().connected) setTimeout(() => openPanel('ajustes'), 1500);
+  // primer arranque tras instalar: descarga la IA y la voz si se marcaron, y abre Ajustes para ver el progreso
+  // (o para conectar el servidor, si se eligió sincronizar)
+  else if (firstMode) {
+    if (firstInstall.ai) { store.setSettings({ ai: { llmEnabled: true } }); ai.install('llm'); }
+    if (firstInstall.voice) { store.setSettings({ voiceInput: true, voiceEngine: 'whisper' }); ai.install('stt'); }
+    const needsServer = firstMode === 'sync' && !sync.status().connected;
+    if (needsServer || firstInstall.ai || firstInstall.voice) setTimeout(() => openPanel('ajustes', needsServer ? 'sync-box' : 'ai-box'), 1500);
+  }
 });
 
 app.on('before-quit', () => {

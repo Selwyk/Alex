@@ -53,7 +53,8 @@ montas el servidor, pulsa *Sincronizar con mi servidor* y conecta: Alex sube tod
 servidor ya tenía datos de otro equipo, se juntan y, en lo que se haya cambiado en los dos sitios, gana el cambio más
 reciente). Alex guarda siempre una copia local, así que funciona aunque el servidor esté apagado.
 
-Para instalar sin preguntas: `Alex-Setup.exe /S` (solo este dispositivo) o `Alex-Setup.exe /S /DATAMODE=sync`.
+Para instalar sin preguntas: `Alex-Setup.exe /S` (solo este dispositivo) o `Alex-Setup.exe /S /DATAMODE=sync`. Añade
+`/AI=1` y `/VOICE=1` para que descargue también la IA y la voz.
 
 ## Instalar y probar
 
@@ -110,7 +111,8 @@ Alex entiende las órdenes con un **intérprete por reglas** (instantáneo, sin 
 entiende bien puede usar un **modelo de lenguaje pequeño en tu propio PC** con [llama.cpp](https://github.com/ggml-org/llama.cpp),
 y para la voz usa [Whisper](https://github.com/ggml-org/whisper.cpp) también en local. Nada sale de tu ordenador.
 
-Se activa en **Ajustes › Inteligencia local**, donde cada parte tiene su botón *Instalar* (descarga el motor desde las
+El instalador pregunta si quieres la IA y la voz (vienen marcadas); si las eliges, Alex las descarga la primera vez que
+lo abres y te enseña el progreso en Ajustes. También se activan en cualquier momento en **Ajustes › Inteligencia local**, donde cada parte tiene su botón *Instalar* (descarga el motor desde las
 versiones oficiales de GitHub y el modelo desde Hugging Face a `%APPDATA%\Alex\ai`):
 
 | Parte | Modelo | Tamaño aprox. |

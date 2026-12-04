@@ -1,7 +1,7 @@
 /*
  * Modo de datos: «solo este dispositivo» o «sincronizar con mi servidor».
  *
- * El instalador guarda la elección en `alex-install.json`, junto al ejecutable. La app la lee
+ * El instalador guarda la elección (y si quieres la IA y la voz) en `alex-install.json`, junto al ejecutable. La app la lee
  * solo la primera vez que arranca (cuando el ajuste aún no existe); después manda el ajuste,
  * que se puede cambiar cuando se quiera en Ajustes › Tus datos.
  */
@@ -10,12 +10,18 @@ const path = require('path');
 
 const INSTALL_FILE = 'alex-install.json';
 
-function readInstallChoice(file) {
-  try {
-    const j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
-    return j.dataMode === 'sync' || j.dataMode === 'local' ? j.dataMode : null;
-  } catch (_) { return null; }
+/** Lo elegido en el instalador: { dataMode: 'local'|'sync'|null, ai: bool, voice: bool }. */
+function readInstallFile(file) {
+  let j = {};
+  try { j = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')) || {}; } catch (_) { /* sin instalador */ }
+  return {
+    dataMode: j.dataMode === 'sync' || j.dataMode === 'local' ? j.dataMode : null,
+    ai: j.ai === true,
+    voice: j.voice === true,
+  };
 }
+
+function readInstallChoice(file) { return readInstallFile(file).dataMode; }
 
 /**
  * Devuelve el modo inicial o null si ya estaba decidido.
@@ -32,4 +38,4 @@ function defaultInstallFile(execPath) {
   return process.env.ALEX_INSTALL_FILE || path.join(path.dirname(execPath), INSTALL_FILE);
 }
 
-module.exports = { initialMode, readInstallChoice, defaultInstallFile, INSTALL_FILE };
+module.exports = { initialMode, readInstallFile, readInstallChoice, defaultInstallFile, INSTALL_FILE };

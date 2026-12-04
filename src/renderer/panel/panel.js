@@ -283,9 +283,9 @@
   });
 
   /* Apertura: el panel crece desde el punto donde estaba la mascota. */
-  window.alex.onOpen(({ originX, originY, view }) => {
+  window.alex.onOpen(({ originX, originY, view, focus }) => {
     if (currentAnim) currentAnim.cancel();
-    if (view && window.Views[view]) { state.view = view; state.focus = view === 'ajustes' ? 'sync-box' : null; }
+    if (view && window.Views[view]) { state.view = view; state.focus = focus || null; }
     panelEl.style.transformOrigin = `${originX}px ${originY}px`;
     panelEl.classList.add('visible');
     render();
