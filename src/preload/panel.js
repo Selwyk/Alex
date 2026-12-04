@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('alex', {
     login: invoke('sync:login'),
     logout: invoke('sync:logout'),
     now: invoke('sync:now'),
+    setMode: invoke('sync:set-mode'),
     onStatus: on('sync:status'),
   },
   ai: {

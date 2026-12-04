@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   voiceInput: false,
   voiceEngine: 'whisper', // 'whisper' (local, buena calidad) | 'windows' (reconocedor de Windows, experimental)
   ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small' },
+  dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
   sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', lastSyncAt: null, lastError: null },
 };

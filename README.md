@@ -38,9 +38,20 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 Alex es la **fuente de verdad** de tus tareas y tu calendario. Todo se guarda en tu equipo, en
 `%APPDATA%\Alex\alex-data.json` (Ajustes › Tus datos › Abrir carpeta). Puedes exportar una copia cuando quieras.
 
-Opcionalmente se sincronizan con **tu propio servidor en el HomeLab** (carpeta [`server/`](server/README.md)): un contenedor
-Docker con SQLite, HTTPS y acceso con contraseña + segundo factor (TOTP). Alex guarda siempre una copia local, así que
-funciona aunque el servidor esté apagado. Se conecta en Ajustes › Tus datos › Servidor del HomeLab.
+Al instalar eliges dónde quieres tus datos:
+
+- **Solo en este dispositivo**: lo más privado. Alex no se conecta a ningún servidor. Es también el modo de la versión
+  portable.
+- **Sincronizar con mi servidor**: tus datos se sincronizan con **tu propio servidor en el HomeLab** (carpeta
+  [`server/`](server/README.md)), un contenedor Docker con SQLite, HTTPS y acceso con contraseña + segundo factor (TOTP).
+  Al abrir Alex por primera vez te lleva a Ajustes para conectarlo.
+
+Se puede cambiar cuando quieras en **Ajustes › Tus datos**. Si empezaste con «solo este dispositivo» y más adelante
+montas el servidor, pulsa *Sincronizar con mi servidor* y conecta: Alex sube todos tus datos tal como están (si el
+servidor ya tenía datos de otro equipo, se juntan y, en lo que se haya cambiado en los dos sitios, gana el cambio más
+reciente). Alex guarda siempre una copia local, así que funciona aunque el servidor esté apagado.
+
+Para instalar sin preguntas: `Alex-Setup.exe /S` (solo este dispositivo) o `Alex-Setup.exe /S /DATAMODE=sync`.
 
 ## Instalar y probar
 

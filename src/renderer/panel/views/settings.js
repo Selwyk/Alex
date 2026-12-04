@@ -26,7 +26,15 @@
     if (!box) return;
     const st = syncStatus;
     const du = AlexShared.dateutil;
-    if (st.connected) {
+    const local = (st.mode || state.settings.dataMode) === 'local';
+    if (local) {
+      box.innerHTML = `
+        <div class="sync-head">${icon('lock')}<div><b>Solo en este dispositivo</b>
+          <small>Tus datos no salen de este equipo: Alex no se conecta a ningún servidor</small></div></div>
+        <p class="small muted">Si más adelante montas tu servidor (por ejemplo en el HomeLab), pasa a sincronizar: al conectar se suben
+          todos tus datos tal como están y sigues trabajando con ellos en el móvil y otros equipos.</p>
+        <div class="row-btns"><button class="btn small" data-sync="mode-sync">${icon('cloud')}Sincronizar con mi servidor</button></div>`;
+    } else if (st.connected) {
       box.innerHTML = `
         <div class="sync-head">${icon('cloud')}<div><b>Conectado a tu servidor</b>
           <small>${esc(st.username)} · ${esc(st.serverUrl)}</small></div></div>
@@ -51,7 +59,9 @@
         <form class="sync-form" data-sync-check autocomplete="off">
           <input name="url" placeholder="https://192.168.1.50:8443" required value="${esc(st.serverUrl || '')}" />
           <button class="btn small" type="submit">Comprobar</button>
-        </form>`;
+        </form>
+        <p class="small muted">Al conectar se suben todos los datos de este equipo. ¿Prefieres no usar servidor?
+          <button class="link-btn" type="button" data-sync="mode-local">Usar solo este dispositivo</button></p>`;
     }
     const clean = (err) => esc(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
     const f1 = box.querySelector('[data-sync-check]');
@@ -77,6 +87,12 @@
       if (a === 'cancel') { pending = null; renderSync(box); return; }
       if (a === 'now') window.alex.sync.now();
       if (a === 'logout') { await window.alex.sync.logout(); }
+      if (a === 'mode-sync' || a === 'mode-local') {
+        pending = null;
+        syncStatus = await window.alex.sync.setMode(a === 'mode-sync' ? 'sync' : 'local');
+        renderSync(box);
+        UI.toast(a === 'mode-sync' ? 'Escribe la dirección de tu servidor para conectar.' : 'Listo: tus datos se quedan solo en este equipo.');
+      }
     }));
   }
 
@@ -265,6 +281,11 @@
         </div>`;
 
       renderSync(root.querySelector('#sync-box'));
+      if (state.focus) {
+        const f = root.querySelector(`#${state.focus}`);
+        state.focus = null;
+        if (f) setTimeout(() => f.scrollIntoView({ block: 'center', behavior: 'smooth' }), 450);
+      }
       renderAi(root.querySelector('#ai-box'));
       root.querySelector('[data-ai-folder]').addEventListener('click', () => window.alex.ai.openFolder());
       root.querySelectorAll('.expr-face').forEach((n) => {
