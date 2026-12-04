@@ -31,7 +31,9 @@ const DEFAULT_SETTINGS = {
   eventReminderMinutes: 10,
   alarmSound: true,
   alarmVolume: 0.6,
-  voiceInput: false, // experimental: reconocedor de Windows (calidad limitada en español)
+  voiceInput: false,
+  voiceEngine: 'whisper', // 'whisper' (local, buena calidad) | 'windows' (reconocedor de Windows, experimental)
+  ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small' },
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
   sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', lastSyncAt: null, lastError: null },
 };
@@ -65,7 +67,7 @@ class Store extends EventEmitter {
       createdAt: data.createdAt || new Date().toISOString(),
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
       events: Array.isArray(data.events) ? data.events : [],
-      settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) } },
+      settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), ai: { ...DEFAULT_SETTINGS.ai, ...((data.settings || {}).ai || {}) }, sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) } },
       meta: { lastSyncAt: null, ...(data.meta || {}) },
     };
   }
@@ -199,6 +201,7 @@ class Store extends EventEmitter {
   setSettings(patch) {
     const next = { ...this.data.settings, ...patch };
     if (patch.sync) next.sync = { ...this.data.settings.sync, ...patch.sync };
+    if (patch.ai) next.ai = { ...this.data.settings.ai, ...patch.ai };
     this.data.settings = next;
     this.save();
     this.emit('settings', next);

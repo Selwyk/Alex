@@ -90,18 +90,35 @@ Los avisos (`src/main/alerts.js`) se envían por canales. Hoy solo existe el de 
 (Telegram, WhatsApp, Gmail, alarma del móvil…) es un objeto `{ id, name, enabled(), send(alerta) }` que se registra con
 `alerts.registerChannel(...)`.
 
-## Voz
+## Inteligencia local y voz
 
-La entrada por voz está **desactivada por defecto** (Ajustes › General › Entrada por voz, experimental). Usa el
-reconocedor que trae Windows, sin conexión, pero su calidad en español es limitada. Si no tienes instalado el
-reconocimiento de voz en español, puedes dictar con **Win + H** directamente en la caja de texto.
+Alex entiende las órdenes con un **intérprete por reglas** (instantáneo, sin nada instalado). Para las frases que no
+entiende bien puede usar un **modelo de lenguaje pequeño en tu propio PC** con [llama.cpp](https://github.com/ggml-org/llama.cpp),
+y para la voz usa [Whisper](https://github.com/ggml-org/whisper.cpp) también en local. Nada sale de tu ordenador.
+
+Se activa en **Ajustes › Inteligencia local**, donde cada parte tiene su botón *Instalar* (descarga el motor desde las
+versiones oficiales de GitHub y el modelo desde Hugging Face a `%APPDATA%\Alex\ai`):
+
+| Parte | Modelo | Tamaño aprox. |
+|---|---|---|
+| Entender órdenes (rápido) | Qwen2.5 0.5B Instruct Q4_K_M | ~400 MB |
+| Entender órdenes (equilibrado, por defecto) | Qwen2.5 1.5B Instruct Q4_K_M | ~1 GB |
+| Voz (base) | Whisper base | ~150 MB |
+| Voz (small, por defecto) | Whisper small | ~470 MB |
+
+- **Cuándo se usa la IA**: «Cuando haga falta» (solo si las reglas no están seguras) o «Siempre».
+- Los motores se arrancan al usarlos en `127.0.0.1` y se paran tras 10 minutos sin uso, así no gastan memoria.
+- La voz graba con el botón del micro y para sola cuando dejas de hablar. Funciona en CPU, sin tarjeta gráfica.
+- Si prefieres, puedes copiar a mano los ficheros (`llama-server.exe`, `whisper-server.exe`, los `.gguf`/`.bin`) en esa
+  carpeta; el botón *Abrir carpeta* te lleva a ella.
+- Sigue disponible el reconocedor de Windows como alternativa (peor calidad en español), y siempre puedes dictar con
+  **Win + H** en la caja de texto.
 
 ## Próximos pasos
 
 1. Acceso desde el móvil al servidor del HomeLab y acceso desde fuera de casa (Tailscale o proxy inverso).
-2. **Inteligencia local**: un modelo de lenguaje pequeño en el propio PC (llama.cpp) para las órdenes que el intérprete por
-   reglas no entienda bien, y voz con Whisper local, que entiende mucho mejor el español.
-3. **Módulo de avisos** con canales externos y nuevos módulos: Hábitos, Notas, Enfoque.
+2. **Módulo de avisos** con canales externos (Telegram, WhatsApp, Gmail, alarma del móvil).
+3. Nuevos módulos: Hábitos, Notas, Enfoque. Más expresiones de la mascota.
 
 ## Licencia
 

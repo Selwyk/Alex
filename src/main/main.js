@@ -8,12 +8,13 @@
 const path = require('path');
 const fs = require('fs');
 const {
-  app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, Notification, shell, dialog, globalShortcut,
+  app, BrowserWindow, screen, session, ipcMain, Tray, Menu, nativeImage, Notification, shell, dialog, globalShortcut,
 } = require('electron');
 const { Store } = require('./store');
 const { Calendars, normalizeUrl } = require('./calendars');
 const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
+const { AiManager } = require('./ai/manager');
 const speech = require('./speech');
 const { parse } = require('../shared/parser');
 const du = require('../shared/dateutil');
@@ -41,6 +42,7 @@ let store;
 let calendars;
 let alerts;
 let sync;
+let ai;
 let mascot = null;
 let panel = null;
 let tray = null;
@@ -283,6 +285,10 @@ function applySettings(patch) {
     app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin });
   }
   if ('theme' in patch || 'customThemes' in patch) sendTheme(mascot);
+  if (patch.ai && ai) {
+    if ('llmModel' in patch.ai) ai.modelChanged('llm');
+    if ('sttModel' in patch.ai) ai.modelChanged('stt');
+  }
   if (tray) tray.setContextMenu(buildTrayMenu());
   send(panel, 'settings:changed', s);
   return s;
@@ -428,9 +434,20 @@ function registerIpc() {
   ipcMain.handle('item:restore', (_e, kind, id) => store.restore(kind, id));
 
   ipcMain.handle('command:preview', (_e, text) => parse(text));
-  ipcMain.handle('command:run', (_e, text) => {
-    const r = parse(text);
-    if (/^(Tarea|Evento)$/.test(r.title) && !r.start) return { parsed: r, item: null }; // no hay nada que apuntar
+  ipcMain.handle('command:run', async (_e, text) => {
+    let r = parse(text);
+    // reglas primero; si no está seguro, el modelo local (si está instalado y activado)
+    const aiCfg = store.settings.ai || {};
+    if (aiCfg.llmEnabled && ai.installed('llm') && (aiCfg.llmMode === 'always' || r.confidence < 0.6)) {
+      mascotExpression('thinking', 30000);
+      try {
+        const smart = await ai.understand(text);
+        if (smart) r = smart;
+      } catch (err) {
+        console.error('IA local:', err.message);
+      }
+    }
+    if (/^(Tarea|Evento)$/.test(r.title) && !r.start) { mascotExpression('curious', 1500); return { parsed: r, item: null }; }
     let item;
     if (r.kind === 'event') {
       item = store.create('event', { title: r.title, start: r.start || du.toDateKey(new Date()), end: r.end, allDay: r.allDay || !r.start, recurrence: r.recurrence });
@@ -439,6 +456,20 @@ function registerIpc() {
     }
     mascotExpression('happy', 2200);
     return { parsed: r, item };
+  });
+
+  // inteligencia local
+  ipcMain.handle('ai:status', () => ai.status());
+  ipcMain.handle('ai:install', (_e, kind) => ai.install(kind));
+  ipcMain.handle('ai:cancel', (_e, kind) => ai.cancel(kind));
+  ipcMain.handle('ai:remove', (_e, kind) => ai.remove(kind));
+  ipcMain.handle('ai:open-folder', () => { fs.mkdirSync(ai.dir, { recursive: true }); shell.openPath(ai.dir); });
+  ipcMain.handle('voice:transcribe', async (_e, wav) => {
+    try {
+      return { text: await ai.transcribe(Buffer.from(wav)) };
+    } catch (err) {
+      return { error: 'failed', detail: err.message };
+    }
   });
 
   ipcMain.handle('settings:get', () => store.settings);
@@ -504,6 +535,11 @@ app.whenReady().then(() => {
   alerts.on('change', onAlertsChanged);
   calendars = new Calendars(store, app.getPath('userData'), pushData);
   calendars.start();
+  ai = new AiManager(store, app.getPath('userData'));
+  ai.on('status', (st) => send(panel, 'ai:status', st));
+  // micrófono para la voz (solo para las páginas de la propia app)
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && wc.getURL().startsWith('file://')));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permission !== 'media' || (!!wc && wc.getURL().startsWith('file://')));
   sync = new Sync(store, (st) => send(panel, 'sync:status', st));
   sync.start();
 
@@ -530,6 +566,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   quitting = true;
   speech.stop();
+  if (ai) ai.stopAll();
   if (store) store.save(true);
 });
 

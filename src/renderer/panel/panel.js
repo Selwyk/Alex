@@ -143,7 +143,9 @@
 
   async function runCommand(text) {
     if (!text) return;
+    setStatus('Pensando…', 'thinking');
     const { parsed, item } = await window.alex.run(text);
+    setStatus('Listo', 'normal');
     if (!item) {
       avatar.setExpression('curious', 1800);
       UI.toast('¿Qué quieres que apunte? Prueba con «recuérdame mañana a las 9 llamar al dentista».', { kind: 'info', ms: 4000 });
@@ -154,7 +156,7 @@
     avatar.setBaseExpression('normal');
     avatar.setExpression(parsed.recurrence ? 'proud' : 'happy', 2200);
     const kind = parsed.kind === 'event' ? 'event' : 'task';
-    UI.toast(`<b>Hecho.</b> ${esc(parsed.summary)}`, {
+    UI.toast(`<b>Hecho${parsed.source === 'ai' ? ' (con IA)' : ''}.</b> ${esc(parsed.summary)}`, {
       action: 'Deshacer',
       ms: 7000,
       onAction: async () => {
@@ -169,33 +171,70 @@
     runCommand(input.value.trim());
   });
 
-  // voz (experimental, se activa en Ajustes)
+  // voz: Whisper local (o, en modo experimental, el reconocedor de Windows)
   let listening = false;
-  micBtn.addEventListener('click', async () => {
-    if (listening) { window.alex.stopListening(); return; }
-    listening = true;
-    micBtn.classList.add('on');
-    setStatus('Preparando…', 'listening');
-    const off = window.alex.onSpeechStatus((s) => { if (s === 'listening') setStatus('Te escucho…', 'listening'); });
-    const res = await window.alex.listen();
-    off();
+  let recording = null;
+  let aiStatus = null;
+
+  function voiceAvailable() {
+    const st = state.settings;
+    if (!st.voiceInput) return false;
+    if (st.voiceEngine === 'windows') return true;
+    return !!(aiStatus && aiStatus.stt && aiStatus.stt.installed);
+  }
+
+  function updateMic() { micBtn.hidden = !voiceAvailable(); }
+
+  async function withVoiceResult(res) {
     listening = false;
     micBtn.classList.remove('on');
+    micBtn.style.removeProperty('--level');
     setStatus('Listo', 'normal');
     if (res && res.text) {
       input.value = res.text;
       await updatePreview();
       runCommand(res.text);
     } else if (res && (res.error === 'no-recognizer' || res.error === 'unsupported')) {
-      UI.toast('No encuentro el reconocimiento de voz en español de Windows. Puedes instalarlo en Configuración › Hora e idioma › Voz, o pulsar <b>Win + H</b> para dictar en la caja.', { kind: 'info', ms: 9000 });
+      UI.toast('No encuentro el reconocimiento de voz en español de Windows. Prueba la voz con Whisper en Ajustes, o pulsa <b>Win + H</b> para dictar en la caja.', { kind: 'info', ms: 9000 });
       input.focus();
     } else if (res && res.error === 'no-speech') {
       avatar.setExpression('curious', 1500);
       UI.toast('No te he oído. ¿Lo intentamos otra vez?', { kind: 'info', ms: 3000 });
     } else if (res && res.error === 'failed') {
-      UI.toast(`No he podido usar el micrófono${res.detail ? `: ${esc(res.detail)}` : ''}`, { kind: 'info' });
+      UI.toast(`No he podido entenderte${res.detail ? `: ${esc(res.detail)}` : ''}`, { kind: 'info' });
+    }
+  }
+
+  micBtn.addEventListener('click', async () => {
+    if (listening) {
+      if (recording) recording.stop(); else window.alex.stopListening();
+      return;
+    }
+    listening = true;
+    micBtn.classList.add('on');
+    if (state.settings.voiceEngine === 'windows') {
+      setStatus('Preparando…', 'listening');
+      const off = window.alex.onSpeechStatus((s) => { if (s === 'listening') setStatus('Te escucho…', 'listening'); });
+      const res = await window.alex.listen();
+      off();
+      return withVoiceResult(res);
+    }
+    try {
+      setStatus('Te escucho…', 'listening');
+      recording = await AlexRecorder.record({ onLevel: (l) => micBtn.style.setProperty('--level', l.toFixed(2)) });
+      const wav = await recording.result;
+      recording = null;
+      if (!wav) return withVoiceResult({ error: 'no-speech' });
+      setStatus('Pensando…', 'thinking');
+      return withVoiceResult(await window.alex.ai.transcribe(wav));
+    } catch (err) {
+      recording = null;
+      return withVoiceResult({ error: 'failed', detail: /Permission|NotAllowed|NotFound/i.test(String(err)) ? 'no hay micrófono disponible' : err.message });
     }
   });
+
+  window.alex.ai.onStatus((st) => { aiStatus = st; updateMic(); });
+  window.alex.ai.status().then((st) => { aiStatus = st; updateMic(); });
 
   // ------------------------------------------------------------ avisos activos
   const alertsEl = document.getElementById('alerts');
@@ -278,7 +317,7 @@
   function applySettings(s) {
     state.settings = s;
     AlexThemes.apply(s.theme, s.customThemes);
-    micBtn.hidden = !s.voiceInput;
+    updateMic();
   }
 
   window.alex.onData((snap) => {

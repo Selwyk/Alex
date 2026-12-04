@@ -80,6 +80,76 @@
     }));
   }
 
+  // ---- inteligencia local
+  let aiSt = null;
+  function aiRow(kind, st) {
+    const s = state.settings;
+    const cfg = s.ai || {};
+    const k = st[kind];
+    const title = kind === 'llm' ? 'Entender órdenes con IA' : 'Hablar con Alex (Whisper)';
+    const desc = kind === 'llm'
+      ? 'Cuando una frase es complicada, un modelo pequeño (llama.cpp) la interpreta.'
+      : 'Reconocimiento de voz en español de buena calidad.';
+    const sel = kind === 'llm' ? cfg.llmModel : cfg.sttModel;
+    let state_;
+    if (k.installing) {
+      const p = k.progress || {};
+      state_ = `<small>${esc(p.step || 'Preparando…')}${p.value ? ` · ${Math.round(p.value * 100)} %` : ''}</small><div class="bar"><span style="width:${Math.round((p.value || 0) * 100)}%"></span></div>`;
+    } else if (k.error) state_ = `<small class="err">${esc(k.error)}</small>`;
+    else if (k.installed) state_ = `<small>Instalado · ${esc(k.model || '')}${k.running ? ' · en marcha' : ''}</small>`;
+    else state_ = `<small>${esc(desc)}</small>`;
+    const enabled = kind === 'llm' ? cfg.llmEnabled : s.voiceInput && s.voiceEngine !== 'windows';
+    return `
+      <div class="ai-row" data-ai="${kind}">
+        <div class="ai-info"><span>${title} ${k.installed && enabled ? '<span class="pill-ok">Activo</span>' : ''}</span>${state_}</div>
+        <select data-ai-model ${k.installing ? 'disabled' : ''}>
+          ${st.catalog[kind].map((m) => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)} · ${esc(m.size)}</option>`).join('')}
+        </select>
+        ${k.installing ? '<button class="btn small ghost" data-ai-act="cancel">Cancelar</button>'
+          : k.installed ? `<label class="toggle" title="Activar"><input type="checkbox" data-ai-toggle ${enabled ? 'checked' : ''}/><span class="switch"></span></label><button class="row-btn visible" data-ai-act="remove" title="Desinstalar">${icon('trash')}</button>`
+          : '<button class="btn small primary" data-ai-act="install">Instalar</button>'}
+      </div>`;
+  }
+
+  function renderAi(box) {
+    if (!box || !aiSt) return;
+    const s = state.settings;
+    box.innerHTML = aiRow('llm', aiSt) + aiRow('stt', aiSt) + `
+      ${(s.ai || {}).llmEnabled && aiSt.llm.installed ? `<label class="setting"><span class="setting-text"><span>Usar la IA</span><small>Solo cuando las reglas no estén seguras es más rápido</small></span>
+        <select data-ai-mode><option value="auto" ${(s.ai || {}).llmMode !== 'always' ? 'selected' : ''}>Cuando haga falta</option><option value="always" ${(s.ai || {}).llmMode === 'always' ? 'selected' : ''}>Siempre</option></select></label>` : ''}
+      <label class="setting"><span class="setting-text"><span>Reconocedor de Windows para la voz</span><small>Experimental, sin descargas, pero entiende peor el español</small></span>
+        <input type="checkbox" data-voice-windows ${s.voiceInput && s.voiceEngine === 'windows' ? 'checked' : ''}/><span class="switch"></span></label>`;
+    box.querySelectorAll('[data-ai]').forEach((row) => {
+      const kind = row.dataset.ai;
+      row.querySelector('[data-ai-model]').addEventListener('change', (e) => {
+        window.alex.setSettings({ ai: kind === 'llm' ? { llmModel: e.target.value } : { sttModel: e.target.value } });
+        if (aiSt[kind].installed) window.alex.ai.install(kind); // descarga el modelo nuevo si falta
+      });
+      const act = row.querySelector('[data-ai-act]');
+      if (act) act.addEventListener('click', async () => {
+        if (act.dataset.aiAct === 'install') {
+          window.alex.ai.install(kind);
+          if (kind === 'llm') window.alex.setSettings({ ai: { llmEnabled: true } });
+          else window.alex.setSettings({ voiceInput: true, voiceEngine: 'whisper' });
+        } else if (act.dataset.aiAct === 'cancel') window.alex.ai.cancel(kind);
+        else window.alex.ai.remove(kind);
+      });
+      const tg = row.querySelector('[data-ai-toggle]');
+      if (tg) tg.addEventListener('change', () => {
+        if (kind === 'llm') window.alex.setSettings({ ai: { llmEnabled: tg.checked } });
+        else window.alex.setSettings({ voiceInput: tg.checked, voiceEngine: 'whisper' });
+      });
+    });
+    const mode = box.querySelector('[data-ai-mode]');
+    if (mode) mode.addEventListener('change', () => window.alex.setSettings({ ai: { llmMode: mode.value } }));
+    box.querySelector('[data-voice-windows]').addEventListener('change', (e) => {
+      window.alex.setSettings(e.target.checked ? { voiceInput: true, voiceEngine: 'windows' } : { voiceEngine: 'whisper', voiceInput: !!(aiSt.stt && aiSt.stt.installed) });
+    });
+  }
+
+  window.alex.ai.onStatus((st) => { aiSt = st; renderAi(document.getElementById('ai-box')); });
+  window.alex.ai.status().then((st) => { aiSt = st; });
+
   window.alex.sync.onStatus((st) => { syncStatus = st; renderSync(document.getElementById('sync-box')); });
   window.alex.sync.status().then((st) => { syncStatus = st; });
 
@@ -153,7 +223,12 @@
               <input type="range" min="0.1" max="1" step="0.1" value="${s.alarmVolume}" data-setting-num="alarmVolume" />
             </label>
             <div class="row-btns"><button class="btn small" data-action="test-alert">${icon('bell')}Probar aviso</button></div>
-            ${toggle('voiceInput', 'Entrada por voz (experimental)', 'Usa el reconocedor de Windows; la calidad en español es limitada')}
+          </section>
+
+          <section class="box">
+            <div class="box-head"><h3>${icon('sparkle')}Inteligencia local</h3><button class="link" data-ai-folder>Carpeta</button></div>
+            <p class="muted small">Todo funciona en este PC, sin enviar nada a internet. Solo se descarga una vez, cuando lo instalas.</p>
+            <div id="ai-box"></div>
           </section>
 
           <section class="box">
@@ -190,6 +265,8 @@
         </div>`;
 
       renderSync(root.querySelector('#sync-box'));
+      renderAi(root.querySelector('#ai-box'));
+      root.querySelector('[data-ai-folder]').addEventListener('click', () => window.alex.ai.openFolder());
       root.querySelectorAll('.expr-face').forEach((n) => {
         const f = AlexFace.create(n, { tilt: false });
         f.setBaseExpression(n.dataset.face);
