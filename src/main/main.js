@@ -115,6 +115,12 @@ function createMascot() {
     if (store.settings.showMascot) mascot.showInactive();
     sendTheme(mascot);
   });
+  // red de seguridad: si Windows le cambia el tamaño (escala, otro monitor…), vuelve al suyo
+  mascot.on('resize', () => {
+    const b = mascot.getBounds();
+    const size = mascotSize();
+    if (b.width !== size || b.height !== size) mascot.setBounds({ x: b.x, y: b.y, width: size, height: size });
+  });
   mascot.on('closed', () => { mascot = null; });
 }
 
