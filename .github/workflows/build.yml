@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 jobs:
   test:
@@ -34,6 +36,8 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,9 +45,24 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run dist
+      - name: Comprobar que la etiqueta coincide con la versión
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if [ "$v" != "${{ github.event.release.tag_name }}" ]; then
+            echo "La etiqueta ${{ github.event.release.tag_name }} no coincide con la versión $v de package.json"; exit 1
+          fi
+      # el instalador se sube a la release con el paso de abajo, no con electron-builder
+      - run: npm run dist -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Adjuntar el instalador a la release
+        if: github.event_name == 'release'
+        shell: bash
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
           name: Alex-windows

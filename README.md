@@ -8,6 +8,8 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 >
 > «Alex, pon una reunión el próximo lunes a las ocho, que se repita los lunes durante cuatro semanas»
 
+**Descarga:** el instalador de Windows está en [Releases](https://github.com/Selwyk/Asistente/releases).
+
 ![Inicio](docs/img/inicio.png)
 
 ## Qué hace esta primera versión
@@ -66,7 +68,8 @@ npm run dist       # crea el instalador y la versión portable para Windows en d
 ```
 
 Cada cambio en GitHub ejecuta las pruebas y genera el instalador de Windows; se descarga desde la pestaña
-**Actions** del repositorio (artefacto `Alex-windows`).
+**Actions** del repositorio (artefacto `Alex-windows`). Al publicar una release (etiqueta `vX.Y.Z`, igual que la versión
+de `package.json`), el instalador y la versión portable se adjuntan solos a la release.
 
 ## Tecnología
 
