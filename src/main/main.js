@@ -49,6 +49,7 @@ let panel = null;
 let tray = null;
 let panelOpen = false;
 let panelPinned = false;
+let panelDrag = null; // { startX, startY, x, y, width, height } mientras se arrastra el panel
 let quitting = false;
 let drag = null;
 let hoverSince = 0;
@@ -68,6 +69,17 @@ function send(win, channel, payload) {
 }
 
 function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+/*
+ * Mover la mascota siempre con setBounds y su tamaño fijo. En Windows, con la escala de pantalla
+ * al 125 % o 150 %, setPosition redondea mal y la ventana crece un poco en cada movimiento,
+ * así que al arrastrarla se iba haciendo grande.
+ */
+function moveMascot(x, y) {
+  if (!mascot) return;
+  const size = mascotSize();
+  mascot.setBounds({ x: Math.round(x), y: Math.round(y), width: size, height: size });
+}
 
 function mascotSize() {
   return Math.round(MASCOT_SIZE * (store.settings.mascotScale || 1));
@@ -104,6 +116,12 @@ function createMascot() {
     if (store.settings.showMascot) mascot.showInactive();
     sendTheme(mascot);
   });
+  // red de seguridad: si Windows le cambia el tamaño (escala, otro monitor…), vuelve al suyo
+  mascot.on('resize', () => {
+    const b = mascot.getBounds();
+    const size = mascotSize();
+    if (b.width !== size || b.height !== size) mascot.setBounds({ x: b.x, y: b.y, width: size, height: size });
+  });
   mascot.on('closed', () => { mascot = null; });
 }
 
@@ -134,7 +152,7 @@ function startCursorLoop() {
       const v = Math.hypot(p.x - drag.lastX, p.y - drag.lastY) / Math.max(1, now - drag.lastT);
       drag.maxSpeed = Math.max(drag.maxSpeed, v);
       drag.lastX = p.x; drag.lastY = p.y; drag.lastT = now;
-      if (drag.moved) mascot.setPosition(nx, ny);
+      if (drag.moved) moveMascot(nx, ny);
     }
 
     if (mascot && mascot.isVisible()) {
@@ -156,6 +174,10 @@ function startCursorLoop() {
         hoverSince = 0;
         send(mascot, 'mascot:hover', false);
       }
+    }
+
+    if (panelDrag && panel && moved) {
+      panel.setBounds({ x: Math.round(panelDrag.x + p.x - panelDrag.startX), y: Math.round(panelDrag.y + p.y - panelDrag.startY), width: panelDrag.width, height: panelDrag.height });
     }
 
     if (panelOpen && panel && moved) {
@@ -205,7 +227,7 @@ function panelBoundsFor(center) {
   return { x, y, width: w, height: h };
 }
 
-function openPanel(view) {
+function openPanel(view, focus) {
   if (!panel) createPanel();
   if (panelOpen) { panel.focus(); return; }
   panelOpen = true;
@@ -213,7 +235,7 @@ function openPanel(view) {
   const b = panelBoundsFor(c);
   panel.setBounds(b);
   panel.setAlwaysOnTop(!!store.settings.alwaysOnTop, 'floating');
-  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height, view: typeof view === 'string' ? view : undefined });
+  send(panel, 'panel:open', { originX: c.x - b.x, originY: c.y - b.y, width: b.width, height: b.height, view: typeof view === 'string' ? view : undefined, focus: typeof focus === 'string' ? focus : undefined });
   // un instante para que el panel pinte su estado inicial (encogido) antes de mostrarse
   setTimeout(() => {
     if (!panelOpen || !panel) return;
@@ -251,7 +273,7 @@ function buildTrayMenu() {
     { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
     { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
-    { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); mascot && mascot.setPosition(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
+    { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); moveMascot(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
     { type: 'separator' },
     { label: 'Salir de Alex', click: () => { quitting = true; app.quit(); } },
   ]);
@@ -500,6 +522,14 @@ function registerIpc() {
   ipcMain.on('panel:hidden', () => finishClose());
   ipcMain.on('panel:close', () => closePanel());
   ipcMain.on('panel:pin', (_e, pinned) => { panelPinned = !!pinned; });
+  // arrastrar el panel por la cabecera (a mano, como la mascota: -webkit-app-region falla con ventanas transparentes animadas)
+  ipcMain.on('panel:drag-start', () => {
+    if (!panel) return;
+    const p = screen.getCursorScreenPoint();
+    const b = panel.getBounds();
+    panelDrag = { startX: p.x, startY: p.y, x: b.x, y: b.y, width: b.width, height: b.height };
+  });
+  ipcMain.on('panel:drag-end', () => { panelDrag = null; });
   ipcMain.on('panel:open', () => openPanel());
 
   ipcMain.on('mascot:drag-start', (_e, { offsetX, offsetY }) => {
@@ -514,7 +544,7 @@ function registerIpc() {
     if (!d.moved) { openPanel(); return; }
     const b = mascot.getBounds();
     const pos = validPosition({ x: b.x, y: b.y });
-    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+    moveMascot(pos.x, pos.y);
     store.setSettings({ mascotPosition: pos });
     // si lo has zarandeado, se marea
     mascotExpression(d.maxSpeed > 3 ? 'dizzy' : 'happy', d.maxSpeed > 3 ? 2600 : 1200);
@@ -537,8 +567,10 @@ app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   store.on('change', pushData);
   // primer arranque: modo de datos elegido en el instalador
-  const firstMode = dataMode.initialMode(store.settings, dataMode.defaultInstallFile(process.execPath));
+  const installFile = dataMode.defaultInstallFile(process.execPath);
+  const firstMode = dataMode.initialMode(store.settings, installFile);
   if (firstMode) store.setSettings({ dataMode: firstMode });
+  const firstInstall = firstMode ? dataMode.readInstallFile(installFile) : { ai: false, voice: false };
   alerts = new Alerts(store);
   alerts.registerChannel(desktopChannel());
   alerts.on('change', onAlertsChanged);
@@ -566,12 +598,19 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => {
     if (!mascot) return;
     const pos = validPosition(store.settings.mascotPosition) || defaultMascotPosition();
-    mascot.setPosition(Math.round(pos.x), Math.round(pos.y));
+    moveMascot(pos.x, pos.y);
   });
 
   if (process.argv.includes('--open')) setTimeout(openPanel, 800);
   // si al instalar se eligió sincronizar, la primera vez se abre Alex en Ajustes para conectar el servidor
-  else if (firstMode === 'sync' && !sync.status().connected) setTimeout(() => openPanel('ajustes'), 1500);
+  // primer arranque tras instalar: descarga la IA y la voz si se marcaron, y abre Ajustes para ver el progreso
+  // (o para conectar el servidor, si se eligió sincronizar)
+  else if (firstMode) {
+    if (firstInstall.ai) { store.setSettings({ ai: { llmEnabled: true } }); ai.install('llm'); }
+    if (firstInstall.voice) { store.setSettings({ voiceInput: true, voiceEngine: 'whisper' }); ai.install('stt'); }
+    const needsServer = firstMode === 'sync' && !sync.status().connected;
+    if (needsServer || firstInstall.ai || firstInstall.voice) setTimeout(() => openPanel('ajustes', needsServer ? 'sync-box' : 'ai-box'), 1500);
+  }
 });
 
 app.on('before-quit', () => {
