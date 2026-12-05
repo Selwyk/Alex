@@ -5,7 +5,8 @@
  *   POST /api/login           { username, password, code, device } → { token }
  *   POST /api/logout
  *   GET  /api/me              usuario y recuento de datos
- *   POST /api/sync            { cursor, changes: [{ kind, item }] } → { cursor, changes, more, applied }
+ *   POST /api/sync            { cursor, changes: [{ kind, item }] } → { cursor, changes, more, applied, kinds }
+ *                             kind: task | event | note; `kinds` dice qué tipos guarda este servidor
  *
  * Todas las rutas salvo health y login necesitan "Authorization: Bearer <token>".
  */
@@ -59,7 +60,7 @@ function createApp(db) {
     const ip = req.socket.remoteAddress || '';
     try {
       if (route === 'GET /api/health') {
-        return send(res, 200, { ok: true, name: 'alex-server', version: pkg.version, ready: db.q.userCount.get().n > 0 });
+        return send(res, 200, { ok: true, name: 'alex-server', version: pkg.version, kinds: store.KINDS, ready: db.q.userCount.get().n > 0 });
       }
       if (route === 'POST /api/login') {
         const body = await readJson(req);
@@ -82,7 +83,7 @@ function createApp(db) {
         const changes = Array.isArray(body.changes) ? body.changes.slice(0, 5000) : [];
         const applied = changes.length ? db.push(user.id, changes) : 0;
         const out = db.pull(user.id, Number(body.cursor) || 0);
-        return send(res, 200, { ...out, applied, serverTime: new Date().toISOString() });
+        return send(res, 200, { ...out, applied, kinds: store.KINDS, serverTime: new Date().toISOString() });
       }
       return send(res, 404, { error: 'not_found' });
     } catch (err) {

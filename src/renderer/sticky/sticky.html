@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Nota</title>
+  <link rel="stylesheet" href="sticky.css" />
+</head>
+<body>
+  <div class="bar" id="bar">
+    <button id="new" class="btn" title="Nueva nota" aria-label="Nueva nota"></button>
+    <span class="grow"></span>
+    <button id="ontop" class="btn" title="Siempre encima" aria-pressed="false"></button>
+    <button id="more" class="btn" title="Más opciones" aria-label="Más opciones"></button>
+    <button id="hide" class="btn" title="Quitar del escritorio (la nota sigue en Alex)" aria-label="Quitar del escritorio"></button>
+  </div>
+  <input id="title" class="title" maxlength="300" placeholder="Título" spellcheck="true" autocomplete="off" />
+  <textarea id="text" class="text" placeholder="Escribe aquí…" spellcheck="true"></textarea>
+
+  <script src="../../shared/notes.js"></script>
+  <script src="sticky.js"></script>
+</body>
+</html>
