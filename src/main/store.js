@@ -36,8 +36,9 @@ const DEFAULT_SETTINGS = {
   alarmSound: true,
   alarmVolume: 0.6,
   voiceInput: false,
-  voiceEngine: 'whisper', // 'whisper' (local, buena calidad) | 'windows' (reconocedor de Windows, experimental)
-  ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small' },
+  voiceEngine: 'whisper', // 'whisper' (local) | 'openai' (de pago, con clave API) | 'windows' (reconocedor de Windows, experimental)
+  // llmProvider: 'local' | 'openai' | 'anthropic' (estos dos, de pago con clave API; las claves no se guardan aquí)
+  ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small', llmProvider: 'local', cloudModels: {} },
   dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
   showStickies: true, // post-its en el escritorio (se pueden ocultar todos de golpe)
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura

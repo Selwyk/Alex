@@ -105,7 +105,7 @@
     const title = kind === 'llm' ? 'Entender órdenes con IA' : 'Hablar con Alex (Whisper)';
     const desc = kind === 'llm'
       ? 'Cuando una frase es complicada, un modelo pequeño (llama.cpp) la interpreta.'
-      : 'Reconocimiento de voz en español de buena calidad.';
+      : 'Reconocimiento de voz en español. Los modelos más grandes aciertan más, pero tardan algo más.';
     const sel = kind === 'llm' ? cfg.llmModel : cfg.sttModel;
     let state_;
     if (k.installing) {
@@ -114,7 +114,7 @@
     } else if (k.error) state_ = `<small class="err">${esc(k.error)}</small>`;
     else if (k.installed) state_ = `<small>Instalado · ${esc(k.model || '')}${k.running ? ' · en marcha' : ''}</small>`;
     else state_ = `<small>${esc(desc)}</small>`;
-    const enabled = kind === 'llm' ? cfg.llmEnabled : s.voiceInput && s.voiceEngine !== 'windows';
+    const enabled = kind === 'llm' ? cfg.llmEnabled && (cfg.llmProvider || 'local') === 'local' : s.voiceInput && (s.voiceEngine || 'whisper') === 'whisper';
     return `
       <div class="ai-row" data-ai="${kind}">
         <div class="ai-info"><span>${title} ${k.installed && enabled ? '<span class="pill-ok">Activo</span>' : ''}</span>${state_}</div>
@@ -127,11 +127,86 @@
       </div>`;
   }
 
+  // ---- servicios de pago (opcionales)
+  function cloudBox(st) {
+    const s = state.settings;
+    const cfg = s.ai || {};
+    const c = st.cloud || { keys: {}, providers: {} };
+    const keyRows = Object.entries(c.providers).map(([id, p]) => `
+      <div class="ai-row" data-key="${id}">
+        <div class="ai-info"><span>Clave de ${esc(p.name)} ${c.keys[id] ? '<span class="pill-ok">Guardada</span>' : ''}</span>
+          <small>${c.keys[id] ? 'Cifrada en este equipo. Nunca se sincroniza ni se exporta.' : `<button class="link-btn" type="button" data-key-page>Conseguir una clave</button>`}</small></div>
+        ${c.keys[id] ? `<button class="row-btn visible" data-key-del title="Quitar la clave">${icon('trash')}</button>`
+          : `<form class="sync-form key-form" data-key-form autocomplete="off"><input name="key" type="password" placeholder="Pega aquí la clave API" required /><button class="btn small" type="submit">Guardar</button></form>`}
+      </div>`).join('');
+    const voice = s.voiceInput ? (s.voiceEngine || 'whisper') : 'whisper';
+    const llm = cfg.llmProvider || 'local';
+    const models = cfg.cloudModels || {};
+    const opt = (v, label, sel, disabled) => `<option value="${v}" ${v === sel ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${esc(label)}</option>`;
+    const modelSel = llm !== 'local' && c.providers[llm] && c.keys[llm] ? `
+      <select data-cloud-model>${c.providers[llm].models.map((m) => opt(m.id, m.name, models[llm] || c.providers[llm].models[0].id)).join('')}</select>` : '';
+    return `
+      <div class="cloud-head"><b>${icon('cloud')}Servicios de pago (opcional)</b>
+        <small>Aciertan más que lo local, pero lo que dices o escribes se envía a ese servicio. Funcionan con una clave API que se paga por uso
+          (céntimos al mes con un uso normal). Las suscripciones como ChatGPT Plus o Claude Pro no sirven: no se pueden usar desde otras apps.</small></div>
+      ${c.encryption === false ? '<p class="small danger-text">Este equipo no permite guardar claves cifradas.</p>' : ''}
+      ${keyRows}
+      <label class="setting"><span class="setting-text"><span>Voz</span><small>Quién convierte lo que dices en texto</small></span>
+        <select data-cloud-voice>${opt('whisper', 'Whisper en este PC', voice)}${opt('openai', 'OpenAI (gpt-transcribe)', voice, !c.keys.openai)}${voice === 'windows' ? opt('windows', 'Reconocedor de Windows', voice) : ''}</select></label>
+      <label class="setting"><span class="setting-text"><span>Entender órdenes</span><small>Quién interpreta las frases que las reglas no entienden</small></span>
+        <select data-cloud-llm>${opt('local', 'Modelo local', llm)}${opt('openai', 'OpenAI', llm, !c.keys.openai)}${opt('anthropic', 'Anthropic (Claude)', llm, !c.keys.anthropic)}</select>
+        ${modelSel}</label>`;
+  }
+
+  function bindCloud(box) {
+    const clean = (err) => esc(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    box.querySelectorAll('[data-key]').forEach((row) => {
+      const id = row.dataset.key;
+      const page = row.querySelector('[data-key-page]');
+      if (page) page.addEventListener('click', () => window.alex.ai.keyPage(id));
+      const del = row.querySelector('[data-key-del]');
+      if (del) del.addEventListener('click', async () => {
+        await window.alex.ai.removeKey(id);
+        const cfg = state.settings.ai || {};
+        // sin clave, se vuelve a lo local
+        if (cfg.llmProvider === id) window.alex.setSettings({ ai: { llmProvider: 'local' } });
+        if (id === 'openai' && state.settings.voiceEngine === 'openai') window.alex.setSettings({ voiceEngine: 'whisper', voiceInput: !!(aiSt.stt && aiSt.stt.installed) });
+        UI.toast('Clave quitada');
+      });
+      const form = row.querySelector('[data-key-form]');
+      if (form) form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await window.alex.ai.setKey(id, form.key.value);
+          UI.toast('Clave guardada. Elige abajo para qué usarla.');
+        } catch (err) { UI.toast(clean(err), { kind: 'info' }); }
+      });
+    });
+    const voice = box.querySelector('[data-cloud-voice]');
+    voice.addEventListener('change', () => {
+      const v = voice.value;
+      window.alex.setSettings({ voiceEngine: v, voiceInput: v !== 'whisper' || !!(aiSt.stt && aiSt.stt.installed) });
+    });
+    const llm = box.querySelector('[data-cloud-llm]');
+    llm.addEventListener('change', () => {
+      const v = llm.value;
+      window.alex.setSettings({ ai: v === 'local' ? { llmProvider: 'local', llmEnabled: !!aiSt.llm.installed } : { llmProvider: v, llmEnabled: true } });
+    });
+    const model = box.querySelector('[data-cloud-model]');
+    if (model) model.addEventListener('change', () => {
+      const cfg = state.settings.ai || {};
+      window.alex.setSettings({ ai: { cloudModels: { ...(cfg.cloudModels || {}), [cfg.llmProvider]: model.value } } });
+    });
+  }
+
   function renderAi(box) {
     if (!box || !aiSt) return;
     const s = state.settings;
+    const cfg = s.ai || {};
+    const prov = cfg.llmProvider || 'local';
+    const llmReady = prov === 'local' ? aiSt.llm.installed : !!(aiSt.cloud && aiSt.cloud.keys[prov]);
     box.innerHTML = aiRow('llm', aiSt) + aiRow('stt', aiSt) + `
-      ${(s.ai || {}).llmEnabled && aiSt.llm.installed ? `<label class="setting"><span class="setting-text"><span>Usar la IA</span><small>Solo cuando las reglas no estén seguras es más rápido</small></span>
+      ${cfg.llmEnabled && llmReady ? `<label class="setting"><span class="setting-text"><span>Usar la IA</span><small>Solo cuando las reglas no estén seguras es más rápido</small></span>
         <select data-ai-mode><option value="auto" ${(s.ai || {}).llmMode !== 'always' ? 'selected' : ''}>Cuando haga falta</option><option value="always" ${(s.ai || {}).llmMode === 'always' ? 'selected' : ''}>Siempre</option></select></label>` : ''}
       <label class="setting"><span class="setting-text"><span>Reconocedor de Windows para la voz</span><small>Experimental, sin descargas, pero entiende peor el español</small></span>
         <input type="checkbox" data-voice-windows ${s.voiceInput && s.voiceEngine === 'windows' ? 'checked' : ''}/><span class="switch"></span></label>`;
@@ -145,14 +220,14 @@
       if (act) act.addEventListener('click', async () => {
         if (act.dataset.aiAct === 'install') {
           window.alex.ai.install(kind);
-          if (kind === 'llm') window.alex.setSettings({ ai: { llmEnabled: true } });
+          if (kind === 'llm') window.alex.setSettings({ ai: { llmEnabled: true, llmProvider: 'local' } });
           else window.alex.setSettings({ voiceInput: true, voiceEngine: 'whisper' });
         } else if (act.dataset.aiAct === 'cancel') window.alex.ai.cancel(kind);
         else window.alex.ai.remove(kind);
       });
       const tg = row.querySelector('[data-ai-toggle]');
       if (tg) tg.addEventListener('change', () => {
-        if (kind === 'llm') window.alex.setSettings({ ai: { llmEnabled: tg.checked } });
+        if (kind === 'llm') window.alex.setSettings({ ai: tg.checked ? { llmEnabled: true, llmProvider: 'local' } : { llmEnabled: false } });
         else window.alex.setSettings({ voiceInput: tg.checked, voiceEngine: 'whisper' });
       });
     });
@@ -161,6 +236,11 @@
     box.querySelector('[data-voice-windows]').addEventListener('change', (e) => {
       window.alex.setSettings(e.target.checked ? { voiceInput: true, voiceEngine: 'windows' } : { voiceEngine: 'whisper', voiceInput: !!(aiSt.stt && aiSt.stt.installed) });
     });
+    const cloud = document.createElement('div');
+    cloud.className = 'cloud-box';
+    cloud.innerHTML = cloudBox(aiSt);
+    box.appendChild(cloud);
+    bindCloud(cloud);
   }
 
   window.alex.ai.onStatus((st) => { aiSt = st; renderAi(document.getElementById('ai-box')); });
@@ -242,8 +322,8 @@
           </section>
 
           <section class="box">
-            <div class="box-head"><h3>${icon('sparkle')}Inteligencia local</h3><button class="link" data-ai-folder>Carpeta</button></div>
-            <p class="muted small">Todo funciona en este PC, sin enviar nada a internet. Solo se descarga una vez, cuando lo instalas.</p>
+            <div class="box-head"><h3>${icon('sparkle')}Inteligencia</h3><button class="link" data-ai-folder>Carpeta</button></div>
+            <p class="muted small">Por defecto todo funciona en este PC, sin enviar nada a internet. Solo se descarga una vez, cuando lo instalas.</p>
             <div id="ai-box"></div>
           </section>
 

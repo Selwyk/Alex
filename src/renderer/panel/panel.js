@@ -191,7 +191,7 @@
     runCommand(input.value.trim());
   });
 
-  // voz: Whisper local (o, en modo experimental, el reconocedor de Windows)
+  // voz: Whisper local, OpenAI (de pago, si se eligió) o, en modo experimental, el reconocedor de Windows
   let listening = false;
   let recording = null;
   let aiStatus = null;
@@ -200,6 +200,7 @@
     const st = state.settings;
     if (!st.voiceInput) return false;
     if (st.voiceEngine === 'windows') return true;
+    if (st.voiceEngine === 'openai' && aiStatus && aiStatus.cloud && aiStatus.cloud.keys.openai) return true;
     return !!(aiStatus && aiStatus.stt && aiStatus.stt.installed);
   }
 

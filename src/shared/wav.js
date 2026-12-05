@@ -1,4 +1,4 @@
-/* Codifica muestras Float32 (−1…1) como WAV PCM de 16 bits, mono. Es lo que espera Whisper. */
+/* Audio para la voz: prepara las muestras y las codifica como WAV PCM de 16 bits, mono (lo que espera Whisper). */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else (root.AlexShared = root.AlexShared || {}).wav = factory();
@@ -20,11 +20,24 @@
     return buf;
   }
 
-  /** Remuestreo lineal sencillo (p. ej. de 48 kHz a 16 kHz). */
+  /**
+   * Remuestreo (p. ej. de 48 kHz a 16 kHz). Al bajar de frecuencia promedia las muestras de cada hueco,
+   * que hace de filtro paso bajo y evita el "aliasing" que ensucia la voz y confunde a Whisper.
+   */
   function resample(samples, from, to) {
     if (from === to) return samples;
     const ratio = from / to;
     const out = new Float32Array(Math.floor(samples.length / ratio));
+    if (ratio > 1) {
+      for (let i = 0; i < out.length; i++) {
+        const a = Math.floor(i * ratio);
+        const b = Math.min(samples.length, Math.max(a + 1, Math.floor((i + 1) * ratio)));
+        let sum = 0;
+        for (let j = a; j < b; j++) sum += samples[j];
+        out[i] = sum / (b - a);
+      }
+      return out;
+    }
     for (let i = 0; i < out.length; i++) {
       const pos = i * ratio;
       const i0 = Math.floor(pos);
@@ -34,5 +47,56 @@
     return out;
   }
 
-  return { encode, resample };
+  /**
+   * Prepara la voz para el reconocedor:
+   *  - quita el zumbido grave (filtro paso alto a ~80 Hz),
+   *  - recorta el silencio del principio y del final (Whisper se inventa frases con el silencio),
+   *  - sube el volumen si se habló bajo o lejos del micro.
+   * Devuelve null si no parece haber voz.
+   */
+  function prepare(samples, rate) {
+    if (!samples || !samples.length) return null;
+    // paso alto de primer orden
+    const rc = 1 / (2 * Math.PI * 80);
+    const alpha = rc / (rc + 1 / rate);
+    const x = new Float32Array(samples.length);
+    let prevIn = samples[0];
+    let prevOut = 0;
+    for (let i = 0; i < samples.length; i++) {
+      prevOut = alpha * (prevOut + samples[i] - prevIn);
+      prevIn = samples[i];
+      x[i] = prevOut;
+    }
+    // energía por tramos de 20 ms
+    const frame = Math.max(1, Math.round(rate * 0.02));
+    const n = Math.ceil(x.length / frame);
+    const rms = new Float32Array(n);
+    for (let f = 0; f < n; f++) {
+      let sum = 0;
+      const end = Math.min(x.length, (f + 1) * frame);
+      for (let i = f * frame; i < end; i++) sum += x[i] * x[i];
+      rms[f] = Math.sqrt(sum / Math.max(1, end - f * frame));
+    }
+    const sorted = Array.from(rms).sort((a, b) => a - b);
+    const floor = sorted[Math.floor(sorted.length * 0.15)] || 0;
+    const peakRms = sorted[sorted.length - 1] || 0;
+    const thr = Math.max(0.006, floor * 3, peakRms * 0.08);
+    let first = -1;
+    let last = -1;
+    for (let f = 0; f < n; f++) if (rms[f] > thr) { if (first < 0) first = f; last = f; }
+    if (first < 0) return null;
+    // dejar un margen para no cortar la primera o la última sílaba
+    const pad = Math.round(0.3 * rate);
+    const start = Math.max(0, first * frame - pad);
+    const stop = Math.min(x.length, (last + 1) * frame + pad);
+    const out = x.slice(start, stop);
+    // normalizar el pico a ~0,9, sin subir más de 8 veces (para no amplificar ruido)
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const gain = peak > 0 ? Math.min(8, 0.9 / peak) : 1;
+    if (gain > 1.05 || gain < 0.95) for (let i = 0; i < out.length; i++) out[i] *= gain;
+    return out;
+  }
+
+  return { encode, resample, prepare };
 });

@@ -53,7 +53,8 @@
         const all = new Float32Array(total);
         let off = 0;
         for (const c of chunks) { all.set(c, off); off += c.length; }
-        return AlexShared.wav.encode(AlexShared.wav.resample(all, rate, RATE), RATE);
+        const voice = AlexShared.wav.prepare(AlexShared.wav.resample(all, rate, RATE), RATE);
+        return voice ? AlexShared.wav.encode(voice, RATE) : null;
       }),
     };
     return controller;

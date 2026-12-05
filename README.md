@@ -124,7 +124,7 @@ entiende bien puede usar un **modelo de lenguaje pequeño en tu propio PC** con 
 y para la voz usa [Whisper](https://github.com/ggml-org/whisper.cpp) también en local. Nada sale de tu ordenador.
 
 El instalador pregunta si quieres la IA y la voz (vienen marcadas); si las eliges, Alex las descarga la primera vez que
-lo abres y te enseña el progreso en Ajustes. También se activan en cualquier momento en **Ajustes › Inteligencia local**, donde cada parte tiene su botón *Instalar* (descarga el motor desde las
+lo abres y te enseña el progreso en Ajustes. También se activan en cualquier momento en **Ajustes › Inteligencia**, donde cada parte tiene su botón *Instalar* (descarga el motor desde las
 versiones oficiales de GitHub y el modelo desde Hugging Face a `%APPDATA%\Alex\ai`):
 
 | Parte | Modelo | Tamaño aprox. |
@@ -133,14 +133,32 @@ versiones oficiales de GitHub y el modelo desde Hugging Face a `%APPDATA%\Alex\a
 | Entender órdenes (equilibrado, por defecto) | Qwen2.5 1.5B Instruct Q4_K_M | ~1 GB |
 | Voz (base) | Whisper base | ~150 MB |
 | Voz (small, por defecto) | Whisper small | ~470 MB |
+| Voz (muy buena) | Whisper large-v3 turbo Q5_0 | ~575 MB |
+| Voz (la mejor, más lenta) | Whisper large-v3 turbo | ~1,6 GB |
 
 - **Cuándo se usa la IA**: «Cuando haga falta» (solo si las reglas no están seguras) o «Siempre».
 - Los motores se arrancan al usarlos en `127.0.0.1` y se paran tras 10 minutos sin uso, así no gastan memoria.
 - La voz graba con el botón del micro y para sola cuando dejas de hablar. Funciona en CPU, sin tarjeta gráfica.
+- Para que acierte más: el idioma va fijo en español, se le da una pista con el vocabulario típico de Alex
+  («recuérdame», «tarea», «post-it»…), y antes de transcribir se quita el zumbido, se recortan los silencios del
+  principio y del final y se ajusta el volumen. Whisper no aprende de tu voz: si falla a menudo, prueba un modelo más grande.
 - Si prefieres, puedes copiar a mano los ficheros (`llama-server.exe`, `whisper-server.exe`, los `.gguf`/`.bin`) en esa
   carpeta; el botón *Abrir carpeta* te lleva a ella.
 - Sigue disponible el reconocedor de Windows como alternativa (peor calidad en español), y siempre puedes dictar con
   **Win + H** en la caja de texto.
+
+### Servicios de pago (opcional)
+
+En **Ajustes › Inteligencia › Servicios de pago** puedes pegar una clave API y elegir:
+
+- **Voz** con OpenAI (`gpt-transcribe`).
+- **Entender órdenes** con OpenAI (GPT-6 Luna o GPT-6.1 Terra) o con Anthropic (Claude Opus 5.5, Sonnet 5.5 o Haiku 5.5).
+
+Por defecto todo sigue siendo local y no se envía nada. Si eliges un servicio de pago, lo que dices o escribes se envía
+a ese proveedor; si falla (sin conexión, sin saldo…), Alex vuelve a lo local si está instalado. Las claves se guardan
+cifradas con Windows (DPAPI, mediante `safeStorage` de Electron) en `%APPDATA%\Alex\ai-keys.json`, aparte de tus
+datos: ni se exportan ni se sincronizan. Las suscripciones de consumo (ChatGPT Plus, Claude Pro…) no sirven desde
+otras aplicaciones: hace falta una clave de la plataforma de desarrolladores, que se paga por uso.
 
 ## Próximos pasos
 

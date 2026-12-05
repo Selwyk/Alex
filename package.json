@@ -49,5 +49,8 @@
     "portable": {
       "artifactName": "Alex-${version}-portable.${ext}"
     }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
   }
 }
