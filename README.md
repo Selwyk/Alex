@@ -19,25 +19,32 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
   - Sus **ojos siguen al cursor** y gira ligeramente hacia él para dar sensación de 3D.
   - **Expresiones**: contento, enamorado, sorpresa, guiño, sueño (se duerme si no mueves el ratón), molesto, mareado (si la zarandeas al arrastrarla), curioso, triste, escucha, piensa, aviso y orgulloso.
   - Clic derecho: menú rápido. También tiene icono en la bandeja del sistema.
-- **Panel** que crece desde la mascota, con menú a la izquierda: Inicio, Tareas, Calendario y huecos para los próximos módulos (Hábitos, Notas, Enfoque).
+- **Panel** que crece desde la mascota, con menú a la izquierda: Inicio, Tareas, Calendario, Notas y huecos para los próximos módulos (Hábitos, Enfoque).
   - **Inicio**: resumen del día (tareas pendientes y vencidas, eventos de hoy, próximo aviso) y agenda de los próximos días.
   - **Tareas**: pendientes agrupadas (vencidas, hoy, mañana, esta semana…), completadas, alta rápida, edición y **tareas periódicas** (cada día, días laborables, ciertos días de la semana, cada N semanas, el día X o el último día de cada mes, el primer/último lunes del mes, cada año). Al completarla pasa a la siguiente fecha; si iba atrasada, salta a la próxima a partir de mañana; y se puede «saltar esta vez». Pestaña *Periódicas* para verlas todas.
   - **Calendario**: vista mensual, lista del día, eventos de día completo o con hora, repeticiones (diaria, semanal con días concretos, laborables, mensual, anual; hasta una fecha o un número de veces).
   - **Calendarios externos de solo lectura**: suscripción por enlace iCal/ICS (Google Calendar, Outlook, festivos…), cada uno con su color.
+  - **Notas**: tablero de notas de colores con buscador. Cualquier nota se puede sacar al escritorio como **post-it flotante**:
+    se escribe directamente en él, se mueve arrastrando su franja de arriba, cambia de tamaño desde los bordes, y cada
+    post-it tiene su color y su «siempre encima» (botón de la chincheta o menú `···`). Alex recuerda dónde estaba cada uno
+    y los vuelve a poner al arrancar. Desde la bandeja se pueden ocultar o mostrar todos de golpe.
+    También por orden: «nota: código del portal 4417» o «post-it: llamar a Marta».
 - **Órdenes en lenguaje natural** en español, sin servicios externos: fechas («mañana», «pasado mañana», «el próximo lunes», «el 15 de diciembre», «dentro de 20 minutos»), horas («a las nueve y media de la tarde», «de 10 a 11:30»), repeticiones («todos los días», «cada martes y jueves», «de lunes a viernes», «todos los días laborables», «todas las mañanas», «los lunes cada dos semanas», «el último día de cada mes», «el primer lunes de cada mes», «tarea diaria: …», «durante cuatro semanas», «3 veces», «hasta el 31 de enero»). Mientras escribes ves cómo lo ha entendido, y siempre puedes **deshacer**.
 - **Avisos**: notificación de Windows, alarma sonora y la mascota en modo aviso. Se pueden marcar como hechos, posponer 10 minutos o descartar.
 - **Temas de color** (Lima, Océano, Atardecer, Lavanda, Chicle, Claro) y temas personalizados.
-- **Atajos**: `Ctrl+Alt+A` abre o cierra Alex desde cualquier sitio · `Ctrl+K` va a la caja de órdenes · `Ctrl+1/2/3` cambia de módulo · `Esc` cierra.
+- **Atajos**: `Ctrl+Alt+A` abre o cierra Alex desde cualquier sitio · `Ctrl+K` va a la caja de órdenes · `Ctrl+1/2/3/4` cambia de módulo · `Ctrl+N` en un post-it crea otro · `Esc` cierra.
 
 | Calendario | Tareas | Ajustes |
 | --- | --- | --- |
 | ![Calendario](docs/img/calendario.png) | ![Tareas](docs/img/tareas.png) | ![Ajustes](docs/img/ajustes.png) |
 
+![Notas y post-its en el escritorio](docs/img/notas.png)
+
 ![Expresiones de Alex](docs/img/expresiones.png)
 
 ## Tus datos
 
-Alex es la **fuente de verdad** de tus tareas y tu calendario. Todo se guarda en tu equipo, en
+Alex es la **fuente de verdad** de tus tareas, tu calendario y tus notas. Todo se guarda en tu equipo, en
 `%APPDATA%\Alex\alex-data.json` (Ajustes › Tus datos › Abrir carpeta). Puedes exportar una copia cuando quieras.
 
 Al instalar eliges dónde quieres tus datos:
@@ -47,6 +54,11 @@ Al instalar eliges dónde quieres tus datos:
 - **Sincronizar con mi servidor**: tus datos se sincronizan con **tu propio servidor en el HomeLab** (carpeta
   [`server/`](server/README.md)), un contenedor Docker con SQLite, HTTPS y acceso con contraseña + segundo factor (TOTP).
   Al abrir Alex por primera vez te lleva a Ajustes para conectarlo.
+
+Las notas se sincronizan como lo demás (título, texto y color). Dónde está cada post-it, su tamaño y si va siempre
+encima es de cada equipo, porque cada uno tiene sus pantallas. Para sincronizar notas hay que **actualizar el servidor**
+(en la carpeta `server/`: `git pull` y `docker compose up -d --build`); con un servidor antiguo las notas se quedan
+en el equipo y se suben solas en cuanto se actualiza.
 
 Se puede cambiar cuando quieras en **Ajustes › Tus datos**. Si empezaste con «solo este dispositivo» y más adelante
 montas el servidor, pulsa *Sincronizar con mi servidor* y conecta: Alex sube todos tus datos tal como están (si el
@@ -152,7 +164,7 @@ otras aplicaciones: hace falta una clave de la plataforma de desarrolladores, qu
 
 1. Acceso desde el móvil al servidor del HomeLab y acceso desde fuera de casa (Tailscale o proxy inverso).
 2. **Módulo de avisos** con canales externos (Telegram, WhatsApp, Gmail, alarma del móvil).
-3. Nuevos módulos: Hábitos, Notas, Enfoque. Más expresiones de la mascota.
+3. Nuevos módulos: Hábitos, Enfoque. Más expresiones de la mascota.
 
 ## Licencia
 

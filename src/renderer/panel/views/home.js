@@ -33,6 +33,7 @@
       const nextEv = todayEvents.find((o) => !o.event.allDay && o.end > now);
       const rem = nextReminder(now);
       const week = UI.eventOccurrences(du.startOfDay(du.addDays(now, 1)), du.addDays(du.startOfDay(now), 8)).slice(0, 8);
+      const desk = state.settings.showStickies === false ? 0 : state.notes.filter((n) => state.stickies[n.id] && state.stickies[n.id].open).length;
       const todo = UI.sortTasks(today).concat(UI.sortTasks(pending.filter((t) => !t.due)).slice(0, Math.max(0, 6 - today.length)));
 
       root.innerHTML = `
@@ -52,17 +53,18 @@
             <span class="card-num small">${rem ? esc(du.shortWhen(du.toLocalString(rem.when), now)) : '—'}</span>
             <span class="card-label">${rem ? `próximo aviso: ${esc(rem.title)}` : 'sin avisos próximos'}</span>
           </div>
-          <div class="card soon">
-            <span class="card-ico cyan">${icon('habits')}</span>
-            <span class="card-num small">Pronto</span>
-            <span class="card-label">hábitos · en camino</span>
-          </div>
+          <button class="card" data-go="notas">
+            <span class="card-ico yellow">${icon('notes')}</span>
+            <span class="card-num">${state.notes.length}</span>
+            <span class="card-label">${state.notes.length === 1 ? 'nota' : 'notas'}${desk ? ` · ${desk} en el escritorio` : ''}</span>
+          </button>
         </div>
 
         <div class="shortcuts">
           <span class="section-label">Atajos</span>
           <button class="pill" data-new="task">${icon('plus')}Nueva tarea</button>
           <button class="pill" data-new="event">${icon('calendar')}Nuevo evento</button>
+          <button class="pill" data-new="sticky">${icon('sticky')}Nuevo post-it</button>
           <button class="pill" data-try="recuérdame mañana a las 9 llamar al dentista">${icon('sparkle')}Prueba una orden</button>
         </div>
 

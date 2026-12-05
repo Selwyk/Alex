@@ -350,3 +350,45 @@ input:focus-visible + .switch { box-shadow: 0 0 0 3px var(--accent-soft); }
 .cloud-head small { color: var(--muted); font-size: 12px; }
 .cloud-box .ai-row:first-of-type { border-top: 1px solid var(--border); }
 .key-form { margin-top: 0; flex: 0 1 300px; }
+
+/* ------------------------------------------------------------ notas */
+.search { display: flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 0 10px; height: 38px; min-width: 0; flex: 0 1 220px; }
+.search .ico { width: 15px; height: 15px; color: var(--faint); }
+.search input { border: 0; outline: none; background: none; min-width: 0; width: 100%; }
+.notes-grid { list-style: none; margin: 0; padding: 6px 4px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.note-card {
+  --ink: #2b2a24;
+  position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 150px; max-height: 250px; padding: 16px 14px 8px;
+  background: var(--paper); color: var(--ink); border-radius: 4px 4px 16px 4px; cursor: pointer; outline: none;
+  box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 8px 18px rgba(0,0,0,.22);
+  transform: rotate(var(--tilt)); transition: transform .2s cubic-bezier(.3,1.5,.6,1), box-shadow .2s;
+}
+.note-card::before { /* trocito de celo */
+  content: ''; position: absolute; top: -8px; left: 50%; width: 54px; height: 16px; transform: translateX(-50%) rotate(-2deg);
+  background: rgba(255,255,255,.38); border: 1px solid rgba(255,255,255,.25); border-radius: 2px; backdrop-filter: blur(1px);
+}
+.note-card:hover, .note-card:focus-visible { transform: rotate(0) translateY(-3px) scale(1.02); box-shadow: 0 2px 0 rgba(0,0,0,.05), 0 14px 26px rgba(0,0,0,.28); }
+.note-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.note-title { font-weight: 700; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.note-text { flex: 1; min-height: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.45; opacity: .9;
+  -webkit-mask-image: linear-gradient(180deg, #000 75%, transparent); mask-image: linear-gradient(180deg, #000 75%, transparent); }
+.note-empty { opacity: .5; font-style: italic; }
+.note-foot { display: flex; align-items: center; gap: 4px; margin: 0 -6px; }
+.note-btn { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--ink); opacity: 0; transition: opacity .15s, background .15s; }
+.note-btn .ico { width: 15px; height: 15px; }
+.note-card:hover .note-btn, .note-card:focus-within .note-btn, .note-btn.on { opacity: .8; }
+.note-btn:hover { opacity: 1 !important; background: rgba(0,0,0,.08); }
+.note-btn.on { background: rgba(0,0,0,.07); }
+.pv-kind.note { color: #ffd84d; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch { position: relative; cursor: pointer; }
+.swatch input { position: absolute; opacity: 0; pointer-events: none; }
+.swatch span { display: block; width: 30px; height: 30px; border-radius: 9px; border: 2px solid transparent; box-shadow: 0 2px 6px rgba(0,0,0,.25); transition: transform .15s; }
+.swatch:hover span { transform: scale(1.08); }
+.swatch input:checked + span { border-color: var(--text); transform: scale(1.1); }
+.swatch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.field-hint { margin: 0; font-size: 12px; color: var(--faint); line-height: 1.4; }
+.card-ico.yellow { background: #f5c518; color: #2b2a24; }
+.toolbar .tab, .toolbar .btn { white-space: nowrap; }
+.toolbar .search { flex: 1 1 140px; max-width: 240px; }
+.field-hint.wide { grid-column: 1 / -1; }
