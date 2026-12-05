@@ -85,6 +85,12 @@ test('sincroniza entre dos dispositivos y gana el último cambio', () => withSer
   r = await call('POST', '/api/sync', { cursor: 0, changes: [] }, movil);
   assert.equal(r.body.changes.find((c) => c.kind === 'note').item.text, 'Pintar el salón');
 
+  // las tareas periódicas viajan con su regla tal cual
+  const periodic = { id: 't2', title: 'Revisar gastos', due: '2026-12-31', recurrence: { freq: 'monthly', interval: 1, byMonthDay: [-1] }, completions: 2, updatedAt: '2026-12-04T10:00:00.000Z', deletedAt: null, deviceId: 'pc' };
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'task', item: periodic }] }, pc);
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [] }, movil);
+  assert.deepEqual(r.body.changes.find((c) => c.item.id === 't2').item, periodic);
+
   // datos no válidos se ignoran
   r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'otro', item: task }, { kind: 'task', item: { id: 5 } }] }, pc);
   assert.equal(r.body.applied, 0);

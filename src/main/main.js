@@ -473,6 +473,7 @@ function registerIpc() {
     if (t) mascotExpression(t.done || t.completions ? 'happy' : 'normal', 1600);
     return t;
   });
+  ipcMain.handle('task:skip', (_e, id) => store.skipTask(id));
   ipcMain.handle('task:delete', (_e, id) => store.remove('task', id));
   ipcMain.handle('event:create', (_e, data) => store.create('event', data));
   ipcMain.handle('event:update', (_e, id, patch) => store.update('event', id, patch));

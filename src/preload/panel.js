@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('alex', {
     create: invoke('task:create'),
     update: invoke('task:update'),
     toggle: invoke('task:toggle'),
+    skip: invoke('task:skip'),
     remove: invoke('task:delete'),
   },
   events: {

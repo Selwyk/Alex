@@ -4,6 +4,10 @@
  * Una regla tiene la forma (inspirada en RRULE de iCalendar, para poder exportar/sincronizar):
  *   { freq: 'daily'|'weekly'|'monthly'|'yearly', interval: 1, byWeekday: [1,3], count: 4, until: 'YYYY-MM-DD' }
  * byWeekday usa 0 = domingo … 6 = sábado (como Date#getDay).
+ *
+ * Mensuales (opcional; sin ellas se repite el mismo número de día que la fecha de inicio):
+ *   { freq: 'monthly', byMonthDay: [-1] }             → el último día de cada mes
+ *   { freq: 'monthly', byWeekday: [1], bySetPos: 1 }  → el primer lunes de cada mes (-1 = el último)
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./dateutil'));
@@ -13,6 +17,34 @@
 
   const MAX_ITER = 4000;
   const ORDEN_SEMANA = [1, 2, 3, 4, 5, 6, 0]; // lunes primero
+  const ORDINALES = { 1: 'primer', 2: 'segundo', 3: 'tercer', 4: 'cuarto', 5: 'quinto', '-1': 'último' };
+
+  function isLastDay(rule) {
+    return !!(rule && Array.isArray(rule.byMonthDay) && rule.byMonthDay.includes(-1));
+  }
+  function isNthWeekday(rule) {
+    return !!(rule && rule.bySetPos && rule.byWeekday && rule.byWeekday.length);
+  }
+
+  /** Día del mes (Date a las 00:00) que toca en el mes de `monthStart`, o null si ese mes no tiene. */
+  function monthlyDay(monthStart, rule, dayOfMonth) {
+    const y = monthStart.getFullYear();
+    const m = monthStart.getMonth();
+    const last = new Date(y, m + 1, 0).getDate();
+    if (isLastDay(rule)) return new Date(y, m, last);
+    if (isNthWeekday(rule)) {
+      const wd = rule.byWeekday[0];
+      const pos = rule.bySetPos;
+      if (pos > 0) {
+        const firstWd = 1 + ((wd - new Date(y, m, 1).getDay() + 7) % 7);
+        const day = firstWd + 7 * (pos - 1);
+        return day <= last ? new Date(y, m, day) : null;
+      }
+      const lastWd = last - ((new Date(y, m, last).getDay() - wd + 7) % 7);
+      return new Date(y, m, lastWd);
+    }
+    return dayOfMonth <= last ? new Date(y, m, dayOfMonth) : null; // p. ej. 31 en meses cortos
+  }
 
   /**
    * Devuelve las fechas (Date) de cada repetición que empieza entre `from` y `to` (incluidos).
@@ -66,8 +98,9 @@
       let d;
       if (rule.freq === 'daily') d = du.addDays(first, i * interval);
       else if (rule.freq === 'monthly') {
-        d = du.addMonths(first, i * interval);
-        if (d.getDate() !== first.getDate()) continue; // p. ej. 31 en meses cortos
+        const day = monthlyDay(new Date(first.getFullYear(), first.getMonth() + i * interval, 1), rule, first.getDate());
+        if (!day) continue;
+        d = atTimeOf(day);
       } else if (rule.freq === 'yearly') {
         d = du.addMonths(first, 12 * i * interval);
         if (d.getDate() !== first.getDate()) continue;
@@ -107,7 +140,12 @@
         const sorted = days.slice().sort((a, b) => ORDEN_SEMANA.indexOf(a) - ORDEN_SEMANA.indexOf(b));
         txt = `${iv === 1 ? 'cada' : `cada ${iv} semanas, los`} ${joinList(sorted.map((d) => du.DIAS[d]))}`;
       } else txt = iv === 1 ? 'cada semana' : `cada ${iv} semanas`;
-    } else if (rule.freq === 'monthly') txt = iv === 1 ? 'cada mes' : `cada ${iv} meses`;
+    } else if (rule.freq === 'monthly') {
+      const cada = iv === 1 ? 'cada mes' : `cada ${iv} meses`;
+      if (isLastDay(rule)) txt = `el último día de ${cada}`;
+      else if (isNthWeekday(rule)) txt = `el ${ORDINALES[rule.bySetPos] || `${rule.bySetPos}.º`} ${du.DIAS[rule.byWeekday[0]]} de ${cada}`;
+      else txt = cada;
+    }
     else if (rule.freq === 'yearly') txt = iv === 1 ? 'cada año' : `cada ${iv} años`;
     else return '';
 
@@ -126,5 +164,12 @@
     return '';
   }
 
-  return { occurrences, nextAfter, describe, describeLimit };
+  /** Primera repetición a partir de `from` (incluido) para una regla que aún no tiene fecha de inicio. */
+  function firstFrom(rule, from) {
+    const base = du.startOfDay(from);
+    const list = occurrences(base, rule && { ...rule, count: undefined, until: undefined }, base, du.addDays(base, 800));
+    return list.length ? list[0] : base;
+  }
+
+  return { occurrences, nextAfter, firstFrom, describe, describeLimit, ORDINALES };
 });
