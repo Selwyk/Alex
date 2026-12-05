@@ -46,6 +46,15 @@ contextBridge.exposeInMainWorld('alex', {
     setMode: invoke('sync:set-mode'),
     onStatus: on('sync:status'),
   },
+  inbox: {
+    status: invoke('inbox:status'),
+    setLocal: invoke('inbox:set-local'),
+    regenerateLocal: invoke('inbox:regenerate-local'),
+    createServerToken: invoke('inbox:server-create'),
+    revokeServerToken: invoke('inbox:server-revoke'),
+    onStatus: on('inbox:status'),
+  },
+  copy: invoke('app:copy'),
   ai: {
     status: invoke('ai:status'),
     install: invoke('ai:install'),

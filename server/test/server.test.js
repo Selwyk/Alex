@@ -24,7 +24,7 @@ async function withServer(fn) {
     const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: res.status, body: await res.json() };
   };
-  try { await fn({ call, secret, db }); } finally { server.close(); db.close(); }
+  try { await fn({ call, secret, db, base }); } finally { server.close(); db.close(); }
 }
 
 test('login exige contraseña y código, y el código no se puede reutilizar', () => withServer(async ({ call, secret }) => {
@@ -86,4 +86,58 @@ test('sincroniza entre dos dispositivos y gana el último cambio', () => withSer
   // datos no válidos se ignoran
   r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'otro', item: task }, { kind: 'task', item: { id: 5 } }] }, pc);
   assert.equal(r.body.applied, 0);
+}));
+
+test('buzón: otras apps añaden tareas y eventos con su token (JSON e iCal)', () => withServer(async ({ call, db, base }) => {
+  const crypto = require('crypto');
+  const user = db.q.userByName.get('victor');
+  const t = crypto.randomBytes(16).toString('hex');
+  db.q.insertSession.run(crypto.createHash('sha256').update(t).digest('hex'), user.id, 'test', new Date().toISOString(), new Date(Date.now() + 86400000).toISOString(), new Date().toISOString());
+
+  // sin token del buzón no se puede; el token de sesión tampoco sirve para el buzón
+  assert.equal((await call('POST', '/api/inbox', { title: 'x' })).status, 401);
+  assert.equal((await call('POST', '/api/inbox', { title: 'x' }, t)).status, 401);
+  assert.equal((await call('GET', '/api/inbox/token', null, t)).body.active, false);
+
+  const { token } = (await call('POST', '/api/inbox/token', null, t)).body;
+  assert.match(token, /^alex_/);
+  // el token del buzón no abre el resto de la API
+  assert.equal((await call('GET', '/api/me', null, token)).status, 401);
+
+  let r = await call('POST', '/api/inbox', { type: 'task', title: 'Llamar al dentista', due: '2026-12-06T09:00' }, token);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.added[0].type, 'task');
+
+  // varios a la vez, con el token en la dirección
+  r = await call('POST', `/api/inbox?token=${token}`, [
+    { title: 'Cena', start: '2026-12-06T21:00', end: '2026-12-06T23:00', uid: 'cena-1' },
+    { title: '' },
+  ]);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.added.length, 1);
+  assert.equal(r.body.errors.length, 1);
+
+  // iCal
+  const icsBody = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:ev-1', 'DTSTART:20261210T100000', 'DTEND:20261210T110000', 'SUMMARY:Revisión coche', 'END:VEVENT',
+    'BEGIN:VTODO', 'UID:td-1', 'DUE;VALUE=DATE:20261212', 'SUMMARY:Pagar seguro', 'END:VTODO', 'END:VCALENDAR'].join('\r\n');
+  const icsRes = await fetch(`${base}/api/inbox/ics?token=${token}`, { method: 'POST', headers: { 'Content-Type': 'text/calendar' }, body: icsBody });
+  assert.equal(icsRes.status, 200);
+  assert.deepEqual((await icsRes.json()).added.map((a) => a.type).sort(), ['event', 'task']);
+  // lo que no es iCal en la dirección de iCal se rechaza
+  assert.equal((await fetch(`${base}/api/inbox/ics?token=${token}`, { method: 'POST', body: '{"title":"x"}' })).status, 400);
+
+  // reenviar el mismo uid actualiza, no duplica
+  await call('POST', '/api/inbox', { title: 'Cena con amigos', start: '2026-12-06T21:30', uid: 'cena-1' }, token);
+  const all = (await call('POST', '/api/sync', { cursor: 0, changes: [] }, t)).body.changes;
+  assert.equal(all.find((c) => c.item.title === 'Pagar seguro').item.due, '2026-12-12');
+  assert.equal(all.find((c) => c.item.title === 'Revisión coche').item.start, '2026-12-10T10:00');
+  assert.equal(all.find((c) => c.item.title === 'Llamar al dentista').item.remind, true);
+  const cenas = all.filter((c) => c.kind === 'event' && c.item.title.startsWith('Cena'));
+  assert.equal(cenas.length, 1);
+  assert.equal(cenas[0].item.title, 'Cena con amigos');
+  assert.equal(cenas[0].item.start, '2026-12-06T21:30');
+
+  // anular el token
+  await call('DELETE', '/api/inbox/token', null, t);
+  assert.equal((await call('POST', '/api/inbox', { title: 'x' }, token)).status, 401);
 }));

@@ -8,12 +8,13 @@
 const path = require('path');
 const fs = require('fs');
 const {
-  app, BrowserWindow, screen, session, ipcMain, Tray, Menu, nativeImage, Notification, shell, dialog, globalShortcut,
+  app, BrowserWindow, screen, session, ipcMain, Tray, Menu, nativeImage, Notification, shell, dialog, globalShortcut, clipboard,
 } = require('electron');
 const { Store } = require('./store');
 const { Calendars, normalizeUrl } = require('./calendars');
 const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
+const { Inbox } = require('./inbox');
 const dataMode = require('./datamode');
 const { AiManager } = require('./ai/manager');
 const speech = require('./speech');
@@ -43,6 +44,7 @@ let store;
 let calendars;
 let alerts;
 let sync;
+let inbox;
 let ai;
 let mascot = null;
 let panel = null;
@@ -438,13 +440,26 @@ function registerIpc() {
   ipcMain.handle('sync:status', () => sync.status());
   ipcMain.handle('sync:check', (_e, url) => sync.check(url));
   ipcMain.handle('sync:login', (_e, data) => sync.login(data));
-  ipcMain.handle('sync:logout', () => sync.logout());
+  ipcMain.handle('sync:logout', async () => {
+    await sync.logout();
+    store.setSettings({ inbox: { serverTokenEnc: '' } }); // el token era de ese servidor
+    inbox.emit();
+  });
   ipcMain.handle('sync:now', () => sync.run());
   ipcMain.handle('sync:set-mode', async (_e, mode) => {
     const st = await sync.setMode(mode);
+    await inbox.apply(); // el buzón local solo funciona en «solo este dispositivo»
     send(panel, 'settings:changed', store.settings);
     return st;
   });
+
+  // buzón para otras apps
+  ipcMain.handle('inbox:status', () => inbox.status());
+  ipcMain.handle('inbox:set-local', (_e, patch) => inbox.setLocal(patch));
+  ipcMain.handle('inbox:regenerate-local', () => inbox.regenerateLocal());
+  ipcMain.handle('inbox:server-create', () => inbox.createServerToken());
+  ipcMain.handle('inbox:server-revoke', () => inbox.revokeServerToken());
+  ipcMain.handle('app:copy', (_e, text) => { clipboard.writeText(String(text || '')); return true; });
 
   ipcMain.handle('calendars:refresh', (_e, id) => (id ? calendars.refresh(id) : calendars.refreshAll()));
 
@@ -582,8 +597,22 @@ app.whenReady().then(() => {
   // micrófono para la voz (solo para las páginas de la propia app)
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(permission === 'media' && wc.getURL().startsWith('file://')));
   session.defaultSession.setPermissionCheckHandler((wc, permission) => permission !== 'media' || (!!wc && wc.getURL().startsWith('file://')));
-  sync = new Sync(store, (st) => send(panel, 'sync:status', st));
+  sync = new Sync(store, (st) => {
+    send(panel, 'sync:status', st);
+    if (inbox) inbox.emit();
+  });
   sync.start();
+  inbox = new Inbox(store, sync, {
+    onStatus: (st) => send(panel, 'inbox:status', st),
+    onReceived: (saved) => {
+      mascotExpression('happy', 1600);
+      if (Notification.isSupported() && saved.length) {
+        const first = saved[0].title;
+        new Notification({ title: 'Alex', body: saved.length === 1 ? `Recibido de otra app: ${first}` : `Recibidos ${saved.length} elementos de otra app (${first}…)`, silent: true }).show();
+      }
+    },
+  });
+  inbox.apply();
 
   registerIpc();
   createMascot();
@@ -618,6 +647,7 @@ app.on('before-quit', () => {
   quitting = true;
   speech.stop();
   if (ai) ai.stopAll();
+  if (inbox) inbox.stop();
   if (store) store.save(true);
 });
 

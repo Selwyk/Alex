@@ -36,6 +36,8 @@ const DEFAULT_SETTINGS = {
   ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small' },
   dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
+  // buzón local para otras apps (solo en modo «solo este dispositivo»; con servidor se usa el del servidor)
+  inbox: { enabled: false, scope: 'pc', port: 8765, tokenEnc: '', serverTokenEnc: '', lastReceivedAt: null },
   sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', lastSyncAt: null, lastError: null },
 };
 
@@ -68,7 +70,7 @@ class Store extends EventEmitter {
       createdAt: data.createdAt || new Date().toISOString(),
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
       events: Array.isArray(data.events) ? data.events : [],
-      settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), ai: { ...DEFAULT_SETTINGS.ai, ...((data.settings || {}).ai || {}) }, sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) } },
+      settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), ai: { ...DEFAULT_SETTINGS.ai, ...((data.settings || {}).ai || {}) }, sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) }, inbox: { ...DEFAULT_SETTINGS.inbox, ...((data.settings || {}).inbox || {}) } },
       meta: { lastSyncAt: null, ...(data.meta || {}) },
     };
   }
@@ -118,12 +120,12 @@ class Store extends EventEmitter {
     return out;
   }
 
-  create(kind, data) {
+  create(kind, data, { id } = {}) {
     const now = new Date().toISOString();
     const base = kind === 'task'
       ? { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 }
       : { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes };
-    const item = { id: crypto.randomUUID(), ...base, ...this.pick(kind, data), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
+    const item = { id: id || crypto.randomUUID(), ...base, ...this.pick(kind, data), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
     if (!item.title) item.title = kind === 'task' ? 'Tarea' : 'Evento';
     this.collection(kind).push(item);
     this.changed(kind);
@@ -195,6 +197,26 @@ class Store extends EventEmitter {
     return this.update('task', t.id, { due: du.toLocalString(next, du.hasTime(t.due)), completions, recurrence: rule, notifiedFor: null });
   }
 
+  /**
+   * Lo recibido de otras apps por el buzón ([{ kind, id, data }], ver shared/inbox.js).
+   * Si ya existe un elemento con ese id (mismo uid reenviado), se actualiza en vez de duplicarse.
+   */
+  receive(items) {
+    const out = [];
+    for (let { kind, id, data } of items || []) { // eslint-disable-line prefer-const
+      if (kind !== 'task' && kind !== 'event') continue;
+      if (kind === 'task' && data.done && !data.doneAt) data = { ...data, doneAt: new Date().toISOString() };
+      const existing = this.collection(kind).find((x) => x.id === id);
+      if (existing) {
+        if (existing.deletedAt) existing.deletedAt = null;
+        out.push(this.update(kind, id, data));
+        continue;
+      }
+      out.push(this.create(kind, data, { id })); // id estable a partir del uid de la otra app
+    }
+    return out.filter(Boolean);
+  }
+
   /** Aplica cambios recibidos del servidor (gana el más reciente). No toca updatedAt. */
   applyRemote(changes) {
     let n = 0;
@@ -220,6 +242,7 @@ class Store extends EventEmitter {
   setSettings(patch) {
     const next = { ...this.data.settings, ...patch };
     if (patch.sync) next.sync = { ...this.data.settings.sync, ...patch.sync };
+    if (patch.inbox) next.inbox = { ...this.data.settings.inbox, ...patch.inbox };
     if (patch.ai) next.ai = { ...this.data.settings.ai, ...patch.ai };
     this.data.settings = next;
     this.save();

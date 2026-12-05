@@ -6,8 +6,13 @@
  *   POST /api/logout
  *   GET  /api/me              usuario y recuento de datos
  *   POST /api/sync            { cursor, changes: [{ kind, item }] } → { cursor, changes, more, applied }
+ *   GET|POST|DELETE /api/inbox/token   ver, crear (o renovar) y anular el token del buzón
  *
- * Todas las rutas salvo health y login necesitan "Authorization: Bearer <token>".
+ *   POST /api/inbox           buzón para otras apps: JSON o iCal (.ics) → crea tareas y eventos
+ *   POST /api/inbox/ics       igual, pero siempre iCal
+ *
+ * Todas las rutas salvo health, login y el buzón necesitan "Authorization: Bearer <token de sesión>".
+ * El buzón usa su propio token ("Authorization: Bearer alex_…" o "?token=alex_…"), que solo sirve para añadir.
  */
 const http = require('http');
 const https = require('https');
@@ -15,9 +20,11 @@ const config = require('./config');
 const store = require('./db');
 const { Auth } = require('./auth');
 const { ensureCert } = require('./tls');
+const inbox = require('./shared/inbox');
 const pkg = require('../package.json');
 
 const MAX_BODY = 8 * 1024 * 1024;
+const MAX_INBOX_BODY = 1024 * 1024;
 
 function createApp(db) {
   const auth = new Auth(db);
@@ -34,20 +41,41 @@ function createApp(db) {
     res.end(json);
   }
 
-  function readJson(req) {
+  function readText(req, max = MAX_BODY) {
     return new Promise((resolve, reject) => {
       let size = 0;
       const chunks = [];
       req.on('data', (c) => {
         size += c.length;
-        if (size > MAX_BODY) { reject(Object.assign(new Error('Demasiado grande'), { status: 413 })); req.destroy(); return; }
+        if (size > max) { reject(Object.assign(new Error('Demasiado grande'), { status: 413 })); req.destroy(); return; }
         chunks.push(c);
       });
-      req.on('end', () => {
-        if (!chunks.length) return resolve({});
-        try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (_) { reject(Object.assign(new Error('JSON no válido'), { status: 400 })); }
-      });
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8').replace(/^\uFEFF/, '')));
       req.on('error', reject);
+    });
+  }
+
+  async function readJson(req) {
+    const raw = await readText(req);
+    if (!raw) return {};
+    try { return JSON.parse(raw); } catch (_) { throw Object.assign(new Error('JSON no válido'), { status: 400 }); }
+  }
+
+  /** Buzón: lo recibido se guarda como un cambio más, así llega a todos los dispositivos al sincronizar. */
+  async function receive(req, res, url, ip, format) {
+    const token = bearer(req) || url.searchParams.get('token');
+    const who = auth.checkInboxToken(token, ip);
+    if (who.error === 'locked') return send(res, 429, { error: 'locked', message: 'Demasiados intentos. Prueba más tarde.' });
+    if (who.error) return send(res, 401, { error: 'unauthorized', message: 'Token del buzón no válido.' });
+    const body = await readText(req, MAX_INBOX_BODY);
+    const { items, errors } = inbox.parseBody(body, { contentType: req.headers['content-type'] || '', format });
+    if (!items.length) return send(res, 400, { error: 'invalid', message: errors[0] || 'Nada que añadir', errors });
+    const now = new Date().toISOString();
+    db.push(who.userId, items.map((it) => ({ kind: it.kind, item: inbox.buildItem(it, { now }) })));
+    return send(res, 200, {
+      ok: true,
+      added: items.map((it) => ({ type: it.kind, id: it.id, title: it.data.title })),
+      ...(errors.length ? { errors } : {}),
     });
   }
 
@@ -68,6 +96,9 @@ function createApp(db) {
         return send(res, 200, r);
       }
 
+      if (route === 'POST /api/inbox') return await receive(req, res, url, ip);
+      if (route === 'POST /api/inbox/ics') return await receive(req, res, url, ip, 'ics');
+
       const token = bearer(req);
       const user = auth.check(token);
       if (!user) return send(res, 401, { error: 'unauthorized', message: 'Sesión no válida o caducada.' });
@@ -83,6 +114,14 @@ function createApp(db) {
         const applied = changes.length ? db.push(user.id, changes) : 0;
         const out = db.pull(user.id, Number(body.cursor) || 0);
         return send(res, 200, { ...out, applied, serverTime: new Date().toISOString() });
+      }
+      if (url.pathname === '/api/inbox/token') {
+        if (req.method === 'POST') return send(res, 200, { token: auth.createInboxToken(user.id) });
+        if (req.method === 'DELETE') { db.q.deleteInboxToken.run(user.id); return send(res, 200, { ok: true }); }
+        if (req.method === 'GET') {
+          const t = db.q.inboxToken.get(user.id);
+          return send(res, 200, { active: !!t, createdAt: t ? t.created_at : null, lastUsedAt: t ? t.last_used_at : null });
+        }
       }
       return send(res, 404, { error: 'not_found' });
     } catch (err) {

@@ -80,6 +80,25 @@ class Auth {
     return this.store.q.userById.get(s.user_id);
   }
 
+  /*
+   * Token del buzón: una clave personal (una por usuario) para que otras apps envíen tareas y eventos.
+   * Solo sirve para añadir; no da acceso a leer nada. Se guarda solo su hash; crear uno nuevo anula el anterior.
+   */
+  createInboxToken(userId) {
+    const token = `alex_${crypto.randomBytes(24).toString('base64url')}`;
+    this.store.q.setInboxToken.run(userId, sha256(token), new Date().toISOString());
+    return token;
+  }
+
+  checkInboxToken(token, ip = '') {
+    const key = `${ip}|inbox`;
+    if (this.locked(key)) return { error: 'locked' };
+    const row = token ? this.store.q.inboxByHash.get(sha256(String(token))) : null;
+    if (!row) { this.fail(key); return { error: 'invalid' }; }
+    this.store.q.touchInboxToken.run(new Date().toISOString(), row.user_id);
+    return { userId: row.user_id };
+  }
+
   logout(token) {
     if (token) this.store.q.deleteSession.run(sha256(token));
   }

@@ -5,6 +5,9 @@
  * Convierte cada VEVENT al mismo formato que los eventos de Alex:
  *   { uid, title, start, end, allDay, location, notes, recurrence, exdates }
  * con fechas en hora local ("YYYY-MM-DDTHH:mm" o "YYYY-MM-DD").
+ *
+ * parseTodos() hace lo mismo con las tareas (VTODO) que envían otras apps:
+ *   { uid, title, due, notes, priority, done, recurrence }
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./dateutil'));
@@ -103,6 +106,50 @@
     return rule;
   }
 
+  /** Tareas (VTODO). Sin fecha límite (DUE) se usa DTSTART; sin ninguna, la tarea no tiene fecha. */
+  function parseTodos(text) {
+    const todos = [];
+    let cur = null;
+    let depth = 0;
+    for (const raw of unfold(text)) {
+      const line = raw.trimEnd();
+      if (!line) continue;
+      if (line === 'BEGIN:VTODO') { cur = {}; depth = 0; continue; }
+      if (!cur) continue;
+      if (line.startsWith('BEGIN:')) { depth++; continue; }
+      if (line.startsWith('END:') && depth > 0) { depth--; continue; }
+      if (line === 'END:VTODO') {
+        if (cur.status !== 'CANCELLED') todos.push(cur);
+        cur = null;
+        continue;
+      }
+      if (depth > 0) continue;
+      const p = parseLine(line);
+      if (!p) continue;
+      switch (p.name) {
+        case 'UID': cur.uid = p.value; break;
+        case 'SUMMARY': cur.title = unescapeText(p.value); break;
+        case 'DESCRIPTION': cur.notes = unescapeText(p.value).slice(0, 2000); break;
+        case 'STATUS': cur.status = p.value.toUpperCase(); break;
+        case 'PRIORITY': cur.priority = parseInt(p.value, 10) || 0; break;
+        case 'DUE': { const d = parseDate(p.value, p.params); if (d) cur.due = d.value; break; }
+        case 'DTSTART': { const d = parseDate(p.value, p.params); if (d) cur.start = d.value; break; }
+        case 'RRULE': cur.recurrence = parseRRule(p.value); break;
+        default: break;
+      }
+    }
+    return todos.map((t) => ({
+      uid: t.uid || null,
+      title: t.title || '(sin título)',
+      due: t.due || t.start || null,
+      notes: t.notes || '',
+      // iCal: 1-4 alta, 5 media, 6-9 baja (0 = sin prioridad) → Alex: 2 alta, 1 media, 0 normal
+      priority: t.priority >= 1 && t.priority <= 4 ? 2 : t.priority === 5 ? 1 : 0,
+      done: t.status === 'COMPLETED',
+      recurrence: (t.due || t.start) && t.recurrence ? t.recurrence : null,
+    }));
+  }
+
   function parse(text) {
     const events = [];
     const overrides = [];
@@ -167,5 +214,5 @@
     });
   }
 
-  return { parse, parseDate, parseRRule };
+  return { parse, parseTodos, parseDate, parseRRule };
 });
