@@ -4,6 +4,7 @@
   const du = AlexShared.dateutil;
   const { state, esc, icon } = UI;
   window.Views = window.Views || {};
+  const MAXEV = 2;
   const HEAD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
   window.Views.calendario = {
@@ -41,8 +42,8 @@
         cells += `
           <button class="${cls}" data-day="${key}">
             <span class="day-num">${d.getDate()}${taskDays[key] ? `<span class="task-dot" title="${taskDays[key]} tarea(s)"></span>` : ''}</span>
-            ${list.slice(0, list.length > 2 ? 1 : 2).map((o) => `<span class="ev ${o.event.allDay ? 'allday' : ''}" ${o.event.color ? `style="background:${esc(o.event.color)}2e"` : ''} title="${o.event.allDay ? '' : du.formatTime(o.start) + ' · '}${esc(o.event.title)}${o.event.readOnly ? ` (${esc(o.event.calendarName)})` : ''}">${esc(o.event.title)}</span>`).join('')}
-            ${list.length > 2 ? `<span class="more">+${list.length - 1} más</span>` : ''}
+            ${list.slice(0, list.length > MAXEV ? MAXEV - 1 : MAXEV).map((o) => `<span class="ev ${o.event.allDay ? 'allday' : ''} ${list.length === 1 ? 'wrap' : ''}" ${o.event.color ? `style="background:${esc(o.event.color)}2e"` : ''} title="${o.event.allDay ? '' : du.formatTime(o.start) + ' · '}${esc(o.event.title)}${o.event.readOnly ? ` (${esc(o.event.calendarName)})` : ''}">${esc(o.event.title)}</span>`).join('')}
+            ${list.length > MAXEV ? `<span class="more">+${list.length - MAXEV + 1} más</span>` : ''}
           </button>`;
       }
 
@@ -53,8 +54,9 @@
         <div class="toolbar">
           <div class="month-nav">
             <button class="icon-btn" data-month="-1" title="Mes anterior">${icon('left')}</button>
-            <button class="btn ghost small" data-month="0">Hoy</button>
             <button class="icon-btn" data-month="1" title="Mes siguiente">${icon('right')}</button>
+            <h2 class="month-title">${esc(du.MESES[m.getMonth()].replace(/^./, (c) => c.toUpperCase()))} <span>${m.getFullYear()}</span></h2>
+            <button class="btn ghost small" data-month="0">Hoy</button>
           </div>
           <button class="btn primary small" data-new="event">${icon('plus')}Nuevo evento</button>
         </div>
