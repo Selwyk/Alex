@@ -16,6 +16,10 @@
     calMonth: null, // Date (día 1 del mes visible)
     calSelected: null, // 'YYYY-MM-DD'
     taskFilter: 'pendientes',
+    notes: [],
+    stickies: {}, // { [noteId]: { open, onTop, … } } post-its de este equipo
+    noteFilter: 'todas',
+    noteQuery: '',
   };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

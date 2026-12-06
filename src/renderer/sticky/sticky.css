@@ -1,0 +1,36 @@
+* { box-sizing: border-box; }
+:root { --paper: #ffe46b; --ink: #2b2a24; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  display: flex; flex-direction: column; background: var(--paper); color: var(--ink);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; font-size: 14px;
+  transition: background-color .25s ease;
+}
+button, input, textarea { font: inherit; color: inherit; }
+::selection { background: rgba(0,0,0,.16); }
+
+/* franja de arriba: se arrastra para mover el post-it (lo hace Windows, sin problemas de escala) */
+.bar {
+  -webkit-app-region: drag; flex: none; height: 30px; display: flex; align-items: center; gap: 2px; padding: 0 4px;
+  background: rgba(0,0,0,.07); user-select: none;
+}
+.grow { flex: 1; }
+.btn {
+  -webkit-app-region: no-drag; width: 26px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 7px;
+  background: none; cursor: pointer; opacity: 0; transition: opacity .15s, background .15s;
+}
+body:hover .btn, body:focus-within .btn, .btn[aria-pressed="true"] { opacity: .75; }
+.btn:hover { opacity: 1 !important; background: rgba(0,0,0,.09); }
+.btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#ontop[aria-pressed="true"] { opacity: .9; }
+#ontop[aria-pressed="false"] svg { opacity: .55; }
+
+.title, .text { border: 0; outline: none; background: transparent; padding: 0 14px; width: 100%; }
+.title { flex: none; font-weight: 700; font-size: 15.5px; padding-top: 10px; padding-bottom: 2px; }
+/* sin título, el «Título» solo asoma al pasar el ratón (sin mover el texto) */
+.title:placeholder-shown:not(:focus)::placeholder { color: transparent; }
+body:hover .title:placeholder-shown::placeholder { color: rgba(43,42,36,.42); }
+.title::placeholder, .text::placeholder { color: rgba(43,42,36,.42); }
+.text { flex: 1; resize: none; padding-top: 6px; padding-bottom: 12px; line-height: 1.45; scrollbar-width: thin; }
+.text::-webkit-scrollbar { width: 6px; }
+.text::-webkit-scrollbar-thumb { background: rgba(0,0,0,.18); border-radius: 6px; }

@@ -6,6 +6,9 @@
  *   - cada registro tiene un id UUID, createdAt y updatedAt (ISO, UTC)
  *   - borrar no elimina: marca deletedAt (así el borrado también se sincroniza)
  *   - el fichero guarda un deviceId y la fecha de la última sincronización
+ *
+ * Las notas se sincronizan (título, texto, color); dónde está cada post-it en la pantalla es de
+ * cada equipo y se guarda aparte, en `stickies`, sin sincronizar.
  */
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +16,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const du = require('../shared/dateutil');
 const rec = require('../shared/recurrence');
+const notesUtil = require('../shared/notes');
 
 const SCHEMA_VERSION = 1;
 
@@ -32,17 +36,24 @@ const DEFAULT_SETTINGS = {
   alarmSound: true,
   alarmVolume: 0.6,
   voiceInput: false,
-  voiceEngine: 'whisper', // 'whisper' (local, buena calidad) | 'windows' (reconocedor de Windows, experimental)
-  ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small' },
+  voiceEngine: 'whisper', // 'whisper' (local) | 'openai' (de pago, con clave API) | 'windows' (reconocedor de Windows, experimental)
+  // llmProvider: 'local' | 'openai' | 'anthropic' (estos dos, de pago con clave API; las claves no se guardan aquí)
+  ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small', llmProvider: 'local', cloudModels: {} },
   dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
+  showStickies: true, // post-its en el escritorio (se pueden ocultar todos de golpe)
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
   // buzón local para otras apps (solo en modo «solo este dispositivo»; con servidor se usa el del servidor)
   inbox: { enabled: false, scope: 'pc', port: 8765, tokenEnc: '', serverTokenEnc: '', lastReceivedAt: null },
-  sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', lastSyncAt: null, lastError: null },
+  sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', notesSynced: false, lastSyncAt: null, lastError: null },
 };
 
 const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions'];
 const EVENT_FIELDS = ['title', 'notes', 'location', 'start', 'end', 'allDay', 'recurrence', 'reminderMinutes', 'color', 'notified'];
+const NOTE_FIELDS = ['title', 'text', 'color'];
+const FIELDS = { task: TASK_FIELDS, event: EVENT_FIELDS, note: NOTE_FIELDS };
+const KINDS = Object.keys(FIELDS);
+const MAX_NOTE_TEXT = 20000;
+const STICKY_FIELDS = ['open', 'onTop', 'x', 'y', 'width', 'height'];
 
 class Store extends EventEmitter {
   constructor(dir) {
@@ -70,6 +81,8 @@ class Store extends EventEmitter {
       createdAt: data.createdAt || new Date().toISOString(),
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
       events: Array.isArray(data.events) ? data.events : [],
+      notes: Array.isArray(data.notes) ? data.notes : [],
+      stickies: data.stickies && typeof data.stickies === 'object' && !Array.isArray(data.stickies) ? data.stickies : {},
       settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), ai: { ...DEFAULT_SETTINGS.ai, ...((data.settings || {}).ai || {}) }, sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) }, inbox: { ...DEFAULT_SETTINGS.inbox, ...((data.settings || {}).inbox || {}) } },
       meta: { lastSyncAt: null, ...(data.meta || {}) },
     };
@@ -97,6 +110,8 @@ class Store extends EventEmitter {
     return {
       tasks: this.data.tasks.filter((t) => !t.deletedAt),
       events: this.data.events.filter((e) => !e.deletedAt),
+      notes: this.data.notes.filter((n) => !n.deletedAt),
+      stickies: this.data.stickies,
       settings: this.data.settings,
       deviceId: this.data.deviceId,
       file: this.file,
@@ -109,24 +124,32 @@ class Store extends EventEmitter {
   collection(kind) {
     if (kind === 'task') return this.data.tasks;
     if (kind === 'event') return this.data.events;
+    if (kind === 'note') return this.data.notes;
     throw new Error(`Tipo desconocido: ${kind}`);
   }
 
   pick(kind, obj) {
-    const fields = kind === 'task' ? TASK_FIELDS : EVENT_FIELDS;
+    const fields = FIELDS[kind] || [];
     const out = {};
     for (const f of fields) if (Object.prototype.hasOwnProperty.call(obj, f)) out[f] = obj[f];
-    if (out.title != null) out.title = String(out.title).trim().slice(0, 300);
+    if (out.title != null) out.title = kind === 'note' ? String(out.title).slice(0, 300) : String(out.title).trim().slice(0, 300);
+    if (kind === 'note') {
+      if (out.text != null) out.text = String(out.text).slice(0, MAX_NOTE_TEXT);
+      if (out.color != null) out.color = notesUtil.color(out.color).id;
+    }
     return out;
   }
 
   create(kind, data, { id } = {}) {
     const now = new Date().toISOString();
-    const base = kind === 'task'
-      ? { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 }
-      : { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes };
-    const item = { id: id || crypto.randomUUID(), ...base, ...this.pick(kind, data), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
-    if (!item.title) item.title = kind === 'task' ? 'Tarea' : 'Evento';
+    this.collection(kind); // tipo válido
+    const base = {
+      task: { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 },
+      event: { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes },
+      note: { title: '', text: '', color: notesUtil.DEFAULT_COLOR },
+    }[kind];
+    const item = { id: id || crypto.randomUUID(), ...base, ...this.pick(kind, data || {}), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
+    if (!item.title && kind !== 'note') item.title = kind === 'task' ? 'Tarea' : 'Evento';
     this.collection(kind).push(item);
     this.changed(kind);
     return item;
@@ -221,7 +244,7 @@ class Store extends EventEmitter {
   applyRemote(changes) {
     let n = 0;
     for (const { kind, item } of changes || []) {
-      if ((kind !== 'task' && kind !== 'event') || !item || typeof item.id !== 'string') continue;
+      if (!KINDS.includes(kind) || !item || typeof item.id !== 'string') continue;
       const coll = this.collection(kind);
       const local = coll.find((x) => x.id === item.id);
       if (!local) { coll.push({ ...item }); n += 1; continue; }
@@ -237,6 +260,26 @@ class Store extends EventEmitter {
     }
     if (n) this.changed('remote');
     return n;
+  }
+
+  // ------------------------------------------------------------ post-its (solo en este equipo)
+  /** Estado del post-it de una nota: { open, onTop, x, y, width, height }. */
+  sticky(id) {
+    return { open: false, onTop: true, ...(this.data.stickies[id] || {}) };
+  }
+
+  setSticky(id, patch) {
+    const clean = {};
+    for (const f of STICKY_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(patch || {}, f)) continue;
+      const v = patch[f];
+      if (f === 'open' || f === 'onTop') clean[f] = !!v;
+      else if (Number.isFinite(v)) clean[f] = Math.round(v);
+    }
+    this.data.stickies[id] = { ...this.sticky(id), ...clean };
+    this.save();
+    this.emit('sticky', id, this.data.stickies[id]);
+    return this.data.stickies[id];
   }
 
   setSettings(patch) {
@@ -255,4 +298,4 @@ class Store extends EventEmitter {
   }
 }
 
-module.exports = { Store, DEFAULT_SETTINGS };
+module.exports = { Store, DEFAULT_SETTINGS, KINDS };

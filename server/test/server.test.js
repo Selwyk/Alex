@@ -77,6 +77,14 @@ test('sincroniza entre dos dispositivos y gana el último cambio', () => withSer
   assert.equal(r.body.applied, 0);
   assert.equal(r.body.changes.at(-1).item.title, 'Comprar pan integral');
 
+  // notas: también se guardan, y el servidor dice qué tipos acepta
+  const note = { id: 'n1', title: 'Ideas', text: 'Pintar el salón', color: 'lima', updatedAt: '2026-12-03T12:00:00.000Z', deletedAt: null, deviceId: 'pc' };
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'note', item: note }] }, pc);
+  assert.equal(r.body.applied, 1);
+  assert.ok(r.body.kinds.includes('note'));
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [] }, movil);
+  assert.equal(r.body.changes.find((c) => c.kind === 'note').item.text, 'Pintar el salón');
+
   // las tareas periódicas viajan con su regla tal cual
   const periodic = { id: 't2', title: 'Revisar gastos', due: '2026-12-31', recurrence: { freq: 'monthly', interval: 1, byMonthDay: [-1] }, completions: 2, updatedAt: '2026-12-04T10:00:00.000Z', deletedAt: null, deviceId: 'pc' };
   r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'task', item: periodic }] }, pc);

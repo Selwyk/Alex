@@ -4,6 +4,7 @@
  *  - Órdenes ("llm"): llama.cpp (llama-server) con un modelo pequeño Qwen 2.5 Instruct en formato GGUF.
  *    Se usa solo cuando el intérprete por reglas no está seguro (o siempre, si se elige en Ajustes).
  *  - Voz ("stt"): whisper.cpp (whisper-server) con un modelo Whisper multilingüe.
+ *  - Opcional: servicios de pago por API (OpenAI, Anthropic) con la clave de la persona; ver cloud.js.
  *
  * Los programas y modelos se descargan la primera vez, cuando la persona lo pide en Ajustes, a
  * %APPDATA%\Alex\ai\. También se pueden copiar a mano en esa carpeta (Alex los encuentra solos):
@@ -14,9 +15,11 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
-const { net } = require('electron');
+const { net, safeStorage } = require('electron');
 const { LocalServer, threads } = require('./servers');
 const prompt = require('./prompt');
+const cloud = require('./cloud');
+const vocab = require('./vocab');
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
@@ -28,6 +31,8 @@ const MODELS = {
   stt: {
     base: { name: 'Básico (Whisper base)', size: '≈ 150 MB', file: 'ggml-base.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin' },
     small: { name: 'Bueno (Whisper small)', size: '≈ 490 MB', file: 'ggml-small.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin' },
+    turbo: { name: 'Muy bueno (Whisper large-v3 turbo, comprimido)', size: '≈ 575 MB', file: 'ggml-large-v3-turbo-q5_0.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin' },
+    turboFull: { name: 'El mejor (Whisper large-v3 turbo), más lento', size: '≈ 1,6 GB', file: 'ggml-large-v3-turbo.bin', url: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin' },
   },
 };
 
@@ -108,6 +113,7 @@ class AiManager extends EventEmitter {
     this.jobs = { llm: null, stt: null };
     this.progress = { llm: null, stt: null };
     this.errors = { llm: null, stt: null };
+    this.keys = new cloud.Keys(dir, safeStorage);
     this.servers = {
       llm: new LocalServer('llm', () => ({
         exe: this.engineExe('llm'),
@@ -157,6 +163,11 @@ class AiManager extends EventEmitter {
         model: this.modelFile(kind) ? path.basename(this.modelFile(kind)) : null,
       };
     }
+    out.cloud = {
+      keys: this.keys.status(),
+      encryption: this.keys.available(),
+      providers: Object.fromEntries(Object.entries(cloud.PROVIDERS).map(([id, p]) => [id, { name: p.name, keyUrl: p.keyUrl, models: p.models }])),
+    };
     return out;
   }
 
@@ -214,10 +225,45 @@ class AiManager extends EventEmitter {
 
   stopAll() { this.servers.llm.stop(); this.servers.stt.stop(); }
 
+  // ---------------------------------------------------------------- claves de pago
+
+  setKey(provider, key) { this.keys.set(provider, key); this.changed(); }
+
+  removeKey(provider) { this.keys.remove(provider); this.changed(); }
+
+  /** Proveedor elegido para entender órdenes, si se puede usar ahora mismo. */
+  llmProvider() {
+    const p = this.settings().llmProvider || 'local';
+    if (p !== 'local' && this.keys.has(p)) return p;
+    return this.installed('llm') ? 'local' : null;
+  }
+
+  canUnderstand() { return !!this.llmProvider(); }
+
+  canTranscribe(engine) {
+    return engine === 'openai' ? this.keys.has('openai') : this.installed('stt');
+  }
+
   // ---------------------------------------------------------------- uso
 
   /** Entiende una orden con el modelo local. Devuelve el mismo formato que el intérprete por reglas, o null. */
   async understand(text, now = new Date()) {
+    const provider = this.llmProvider();
+    if (provider && provider !== 'local') {
+      const model = (this.settings().cloudModels || {})[provider];
+      try {
+        return provider === 'openai'
+          ? await cloud.understandOpenAI(text, this.keys.get(provider), model, now, net.fetch)
+          : await cloud.understandAnthropic(text, this.keys.get(provider), model, now);
+      } catch (err) {
+        if (!this.installed('llm')) throw err;
+        console.error('IA de pago, sigo con la local:', err.message);
+      }
+    }
+    return this.understandLocal(text, now);
+  }
+
+  async understandLocal(text, now = new Date()) {
     if (!this.installed('llm')) return null;
     const url = await this.servers.llm.ensure();
     this.changed();
@@ -245,8 +291,20 @@ class AiManager extends EventEmitter {
     }
   }
 
-  /** Transcribe audio WAV (16 kHz, mono) con Whisper. */
-  async transcribe(wav) {
+  /** Transcribe audio WAV (16 kHz, mono): con OpenAI si se eligió y hay clave, si no con Whisper local. */
+  async transcribe(wav, engine) {
+    if (engine === 'openai' && this.keys.has('openai')) {
+      try {
+        return finish(await cloud.transcribeOpenAI(wav, this.keys.get('openai'), net.fetch));
+      } catch (err) {
+        if (!this.installed('stt')) throw err;
+        console.error('Voz de pago, sigo con Whisper local:', err.message);
+      }
+    }
+    return this.transcribeLocal(wav);
+  }
+
+  async transcribeLocal(wav) {
     if (!this.installed('stt')) throw new Error('La voz no está instalada');
     const url = await this.servers.stt.ensure();
     this.changed();
@@ -255,12 +313,19 @@ class AiManager extends EventEmitter {
     form.append('response_format', 'json');
     form.append('language', 'es');
     form.append('temperature', '0');
+    form.append('prompt', vocab.PROMPT); // pista con el vocabulario de Alex
+    form.append('suppress_nst', 'true'); // sin "[música]", "(risas)"…
     const res = await fetch(`${url}/inference`, { method: 'POST', body: form });
     this.servers.stt.touch();
     if (!res.ok) throw new Error(`Whisper respondió ${res.status}`);
     const data = await res.json();
-    return cleanTranscript(data && data.text);
+    return finish(data && data.text);
   }
+}
+
+function finish(text) {
+  const t = cleanTranscript(text);
+  return vocab.echoesPrompt(t) ? '' : t;
 }
 
 /** Whisper a veces añade etiquetas como "[música]" o "(risas)" o repite el silencio como "Subtítulos por…". */

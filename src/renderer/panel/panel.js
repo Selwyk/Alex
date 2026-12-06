@@ -8,9 +8,9 @@
     { id: 'inicio', label: 'Inicio', icon: 'home' },
     { id: 'tareas', label: 'Tareas', icon: 'tasks' },
     { id: 'calendario', label: 'Calendario', icon: 'calendar' },
+    { id: 'notas', label: 'Notas', icon: 'notes' },
     { label: 'Próximamente', section: true },
     { id: 'habitos', label: 'Hábitos', icon: 'habits', soon: true },
-    { id: 'notas', label: 'Notas', icon: 'notes', soon: true },
     { id: 'enfoque', label: 'Enfoque', icon: 'focus', soon: true },
   ];
 
@@ -82,6 +82,12 @@
     if (t.dataset.go) return go(t.dataset.go);
     if (t.dataset.new === 'task') return Editor.openTask(null);
     if (t.dataset.new === 'event') return Editor.openEvent(null, t.dataset.date ? { start: `${t.dataset.date}T10:00` } : {});
+    if (t.dataset.new === 'note') return Editor.openNote(null);
+    if (t.dataset.new === 'sticky') {
+      await window.alex.notes.create({}, { sticky: true });
+      avatar.setExpression('happy', 1200);
+      return;
+    }
     if (t.dataset.try) { input.value = t.dataset.try; input.focus(); updatePreview(); return; }
     const row = t.closest('[data-id]');
     const id = row && row.dataset.id;
@@ -95,6 +101,17 @@
       Editor.openTask(state.tasks.find((x) => x.id === id));
     } else if (action === 'delete') {
       deleteWithUndo('task', state.tasks.find((x) => x.id === id));
+    } else if (action === 'edit-note') {
+      Editor.openNote(state.notes.find((x) => x.id === id));
+    } else if (action === 'toggle-sticky') {
+      const st = state.stickies[id];
+      const on = !(st && st.open) || state.settings.showStickies === false;
+      await window.alex.notes.setSticky(id, on);
+      if (on) avatar.setExpression('wink', 1200);
+    } else if (action === 'delete-note') {
+      deleteWithUndo('note', state.notes.find((x) => x.id === id));
+    } else if (action === 'show-stickies') {
+      window.alex.setSettings({ showStickies: true });
     } else if (action === 'edit-event') {
       const ev = state.events.find((x) => x.id === id);
       if (ev) Editor.openEvent(ev);
@@ -114,11 +131,14 @@
     setTimeout(() => { const q = viewEl.querySelector('[data-quick] input'); if (q) q.focus(); }, 30);
   });
 
+  const API = { task: () => window.alex.tasks, event: () => window.alex.events, note: () => window.alex.notes };
+
   async function deleteWithUndo(kind, item) {
     if (!item) return;
-    await (kind === 'task' ? window.alex.tasks.remove(item.id) : window.alex.events.remove(item.id));
+    await API[kind]().remove(item.id);
     avatar.setExpression('sad', 1200);
-    UI.toast(`${kind === 'task' ? 'Tarea' : 'Evento'} «${esc(item.title)}» eliminado`, {
+    const what = kind === 'note' ? `Nota «${esc(AlexShared.notes.label(item))}» eliminada` : `${kind === 'task' ? 'Tarea' : 'Evento'} «${esc(item.title)}» eliminado`;
+    UI.toast(what, {
       action: 'Deshacer', onAction: () => window.alex.restore(kind, item.id), kind: 'info',
     });
   }
@@ -130,8 +150,8 @@
     if (text.length < 3) { previewEl.classList.remove('show'); return; }
     const p = await window.alex.preview(text);
     if (input.value.trim() !== text) return;
-    const kind = p.kind === 'event' ? `${icon('calendar')}Evento` : `${icon('tasks')}Tarea`;
-    previewEl.innerHTML = `<span class="pv-kind ${p.kind}">${kind}</span><span class="pv-text">${esc(p.summary.replace(/^(Tarea|Evento) /, ''))}</span><span class="pv-hint">Intro para crear</span>`;
+    const kind = p.kind === 'event' ? `${icon('calendar')}Evento` : p.kind === 'note' ? `${icon('notes')}Nota` : `${icon('tasks')}Tarea`;
+    previewEl.innerHTML = `<span class="pv-kind ${p.kind}">${kind}</span><span class="pv-text">${esc(p.summary.replace(/^(Tarea|Evento|Nota) /, ''))}</span><span class="pv-hint">Intro para crear</span>`;
     previewEl.classList.add('show');
   }
   input.addEventListener('input', () => {
@@ -155,12 +175,12 @@
     previewEl.classList.remove('show');
     avatar.setBaseExpression('normal');
     avatar.setExpression(parsed.recurrence ? 'proud' : 'happy', 2200);
-    const kind = parsed.kind === 'event' ? 'event' : 'task';
+    const kind = parsed.kind === 'event' || parsed.kind === 'note' ? parsed.kind : 'task';
     UI.toast(`<b>Hecho${parsed.source === 'ai' ? ' (con IA)' : ''}.</b> ${esc(parsed.summary)}`, {
       action: 'Deshacer',
       ms: 7000,
       onAction: async () => {
-        await (kind === 'task' ? window.alex.tasks.remove(item.id) : window.alex.events.remove(item.id));
+        await API[kind]().remove(item.id);
         avatar.setExpression('wink', 1200);
       },
     });
@@ -171,7 +191,7 @@
     runCommand(input.value.trim());
   });
 
-  // voz: Whisper local (o, en modo experimental, el reconocedor de Windows)
+  // voz: Whisper local, OpenAI (de pago, si se eligió) o, en modo experimental, el reconocedor de Windows
   let listening = false;
   let recording = null;
   let aiStatus = null;
@@ -180,6 +200,7 @@
     const st = state.settings;
     if (!st.voiceInput) return false;
     if (st.voiceEngine === 'windows') return true;
+    if (st.voiceEngine === 'openai' && aiStatus && aiStatus.cloud && aiStatus.cloud.keys.openai) return true;
     return !!(aiStatus && aiStatus.stt && aiStatus.stt.installed);
   }
 
@@ -298,11 +319,15 @@
     if (b) go(b.dataset.view);
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !modalOpen && e.target.matches && e.target.matches('.note-card')) {
+      Editor.openNote(state.notes.find((x) => x.id === e.target.dataset.id));
+      return;
+    }
     if (e.key === 'Escape' && !modalOpen) {
       if (input.value) { input.value = ''; previewEl.classList.remove('show'); return; }
       window.alex.close();
     }
-    if (e.ctrlKey && !e.altKey && /^[1-3]$/.test(e.key)) go(['inicio', 'tareas', 'calendario'][+e.key - 1]);
+    if (e.ctrlKey && !e.altKey && /^[1-4]$/.test(e.key)) go(['inicio', 'tareas', 'calendario', 'notas'][+e.key - 1]);
     if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); }
   });
 
@@ -345,16 +370,25 @@
     updateMic();
   }
 
+  // «Abrir en Alex» desde un post-it con el panel ya abierto
+  window.alex.onShowNote((id) => {
+    if (modalOpen) return;
+    state.focus = `note:${id}`;
+    go('notas');
+  });
+
   window.alex.onData((snap) => {
     state.tasks = snap.tasks;
     state.events = snap.events;
+    state.notes = snap.notes || [];
+    state.stickies = snap.stickies || {};
     state.external = snap.external || [];
     state.calendarStatus = snap.calendarStatus || {};
     if (panelEl.classList.contains('visible')) render();
   });
   window.alex.onSettings((s) => {
     applySettings(s);
-    if (state.view === 'ajustes' || state.view === 'inicio') render();
+    if (['ajustes', 'inicio', 'notas'].includes(state.view)) render();
   });
 
   // refresca "hoy", horas relativas, etc. cada minuto
@@ -372,6 +406,8 @@
   window.alex.getData().then((snap) => {
     state.tasks = snap.tasks;
     state.events = snap.events;
+    state.notes = snap.notes || [];
+    state.stickies = snap.stickies || {};
     state.external = snap.external || [];
     state.calendarStatus = snap.calendarStatus || {};
     state.file = snap.file;
