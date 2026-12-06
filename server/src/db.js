@@ -42,6 +42,12 @@ function open(file) {
       PRIMARY KEY (user_id, kind, id)
     );
     CREATE INDEX IF NOT EXISTS items_seq ON items (user_id, seq);
+    CREATE TABLE IF NOT EXISTS inbox_tokens (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL,
+      last_used_at TEXT
+    );
     CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
     INSERT OR IGNORE INTO counters (name, value) VALUES ('seq', 0);
   `);
@@ -69,6 +75,12 @@ function open(file) {
     changesSince: db.prepare('SELECT kind, data, seq FROM items WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?'),
     nextSeq: db.prepare("UPDATE counters SET value = value + 1 WHERE name = 'seq' RETURNING value"),
     maxSeq: db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM items WHERE user_id = ?'),
+    inboxToken: db.prepare('SELECT * FROM inbox_tokens WHERE user_id = ?'),
+    inboxByHash: db.prepare('SELECT * FROM inbox_tokens WHERE token_hash = ?'),
+    setInboxToken: db.prepare(`INSERT INTO inbox_tokens (user_id, token_hash, created_at) VALUES (?, ?, ?)
+      ON CONFLICT (user_id) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at, last_used_at = NULL`),
+    touchInboxToken: db.prepare('UPDATE inbox_tokens SET last_used_at = ? WHERE user_id = ?'),
+    deleteInboxToken: db.prepare('DELETE FROM inbox_tokens WHERE user_id = ?'),
     counts: db.prepare('SELECT kind, COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL GROUP BY kind'),
   };
 

@@ -43,6 +43,8 @@ docker exec -it -u node alex-server node src/cli.js list-users
 docker exec -it -u node alex-server node src/cli.js set-password victor   # cierra las sesiones abiertas
 docker exec -it -u node alex-server node src/cli.js reset-2fa victor      # nueva clave TOTP (móvil perdido)
 docker exec -it -u node alex-server node src/cli.js fingerprint
+docker exec -it -u node alex-server node src/cli.js inbox-token victor    # token del buzón para otras apps
+docker exec -it -u node alex-server node src/cli.js inbox-revoke victor
 ```
 
 ## API
@@ -54,14 +56,28 @@ docker exec -it -u node alex-server node src/cli.js fingerprint
 | POST | `/api/logout` | Cierra la sesión |
 | GET | `/api/me` | Usuario y número de tareas y eventos |
 | POST | `/api/sync` | `{ cursor, changes: [{ kind, item }] }` → `{ cursor, changes, more, applied }` |
+| GET / POST / DELETE | `/api/inbox/token` | Ver, crear (o renovar) y anular el token del buzón |
+| POST | `/api/inbox` | **Buzón para otras apps**: JSON o iCal → crea tareas y eventos |
+| POST | `/api/inbox/ics` | Igual, pero siempre iCal (`.ics`) |
 
-Las sesiones duran 30 días desde el último uso. Todas las rutas salvo `health` y `login` necesitan
-`Authorization: Bearer <token>`.
+Las sesiones duran 30 días desde el último uso. Todas las rutas salvo `health`, `login` y el buzón necesitan
+`Authorization: Bearer <token de sesión>`.
+
+### Buzón para otras apps
+
+El buzón usa **su propio token** (`alex_…`), que se crea desde la app (Ajustes › Recibir de otras apps) o con
+`cli.js inbox-token`. Solo sirve para añadir: no abre el resto de la API. Va en `Authorization: Bearer alex_…` o en la
+dirección con `?token=alex_…`, para apps que solo admiten una URL. Tras 5 tokens erróneos desde la misma IP se bloquea
+15 minutos. Lo recibido se guarda como un cambio más y llega a todos los dispositivos al sincronizar. El formato
+aceptado está en [`src/shared/inbox.js`](src/shared/inbox.js) y en el README principal.
+
+`src/shared/` es una copia de los módulos de la app (`../src/shared/`), para que el contenedor se construya solo con esta
+carpeta. Si cambias alguno, cópialo aquí (una prueba avisa si no coinciden).
 
 ## Desarrollo
 
 ```bash
 cd server
-npm test                      # pruebas (TOTP, login, bloqueo, sincronización)
+npm test                      # pruebas (TOTP, login, bloqueo, sincronización, buzón)
 ALEX_TLS=off npm start        # sin HTTPS, solo para probar en local
 ```

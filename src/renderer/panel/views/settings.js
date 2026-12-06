@@ -96,6 +96,124 @@
     }));
   }
 
+  // ---- buzón para otras apps
+  let inboxSt = null;
+  let showToken = false;
+
+  const cleanErr = (err) => esc(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+
+  /** Fila con un valor para copiar. Si lleva el token, se oculta hasta pulsar «Ver». */
+  function urlRow(label, value, token) {
+    const masked = token ? `${token.slice(0, 9)}${'•'.repeat(12)}` : '';
+    const shown = token && !showToken ? value.replace(token, masked) : value;
+    return `<div class="inbox-row"><span>${label}</span><code>${esc(shown)}</code>
+      ${token ? `<button class="row-btn visible" data-inbox="toggle-token" title="${showToken ? 'Ocultar token' : 'Ver token'}">${icon(showToken ? 'x' : 'eye')}</button>` : ''}
+      <button class="row-btn visible" data-copy="${esc(value)}" title="Copiar">${icon('copy')}</button></div>`;
+  }
+
+  function examples(url, icsUrl, token, insecure) {
+    const k = insecure ? '-k ' : '';
+    const json = '{\\"title\\":\\"Llamar al dentista\\",\\"due\\":\\"2026-12-10T09:00\\"}';
+    const ev = '{\\"title\\":\\"Cena\\",\\"start\\":\\"2026-12-12T21:00\\",\\"end\\":\\"2026-12-12T23:00\\"}';
+    return `
+      <details class="inbox-help"><summary>Cómo usarlo (ejemplos)</summary>
+        <p class="small muted">Envía una petición <b>POST</b> a la dirección. El token va en la cabecera
+          <code>Authorization: Bearer …</code> o al final de la dirección con <code>?token=…</code> (para apps que solo piden una URL).</p>
+        <p class="small"><b>Una tarea</b> (JSON):</p>
+        <pre>curl ${k}-X POST "${esc(url)}" -H "Authorization: Bearer ${esc(token)}" -H "Content-Type: application/json" -d "${esc(json)}"</pre>
+        <p class="small"><b>Un evento</b> (si lleva <code>start</code> es un evento):</p>
+        <pre>curl ${k}-X POST "${esc(url)}?token=${esc(token)}" -H "Content-Type: application/json" -d "${esc(ev)}"</pre>
+        <p class="small"><b>Un fichero iCal</b> (.ics, con eventos y/o tareas):</p>
+        <pre>curl ${k}-X POST "${esc(icsUrl)}?token=${esc(token)}" -H "Content-Type: text/calendar" --data-binary @evento.ics</pre>
+        <p class="small muted">Campos de una tarea: <code>title</code>, <code>due</code>, <code>notes</code>, <code>remind</code>.
+          De un evento: <code>title</code>, <code>start</code>, <code>end</code>, <code>allDay</code>, <code>location</code>, <code>notes</code>.
+          Fechas como <code>2026-12-10</code> o <code>2026-12-10T09:00</code>. Puedes enviar varios en una lista <code>[ … ]</code>.
+          Si añades <code>uid</code>, volver a enviarlo actualiza el mismo elemento en vez de duplicarlo.
+          ${insecure ? 'El servidor usa un certificado propio: en curl hace falta <code>-k</code> y algunas apps del móvil pueden pedir que lo aceptes.' : ''}</p>
+      </details>`;
+  }
+
+  function renderInbox(box) {
+    if (!box || !inboxSt) return;
+    const st = inboxSt;
+    const last = st.lastReceivedAt ? ` · Último recibido: ${esc(AlexShared.dateutil.shortWhen(AlexShared.dateutil.toLocalString(new Date(st.lastReceivedAt))))}` : '';
+    if (st.mode === 'sync') {
+      const sv = st.server || {};
+      if (!sv.connected) {
+        box.innerHTML = `<p class="small muted">Conecta con tu servidor en <b>Tus datos</b> para que otras apps puedan enviarle tareas y eventos
+          aunque este PC esté apagado.</p>`;
+      } else if (!sv.token) {
+        box.innerHTML = `
+          <p class="small muted">Tu servidor puede recibir tareas y eventos de otras apps (atajos del móvil, Home Assistant, n8n, scripts…)
+            en JSON o en iCal. Llegan a Alex en todos tus dispositivos al sincronizar.</p>
+          <div class="row-btns"><button class="btn small primary" data-inbox="server-create">${icon('plus')}Crear dirección y token</button></div>`;
+      } else {
+        box.innerHTML = `
+          <p class="small muted">Activo en tu servidor${last}. El token solo sirve para añadir: no permite leer tus datos.</p>
+          <div class="inbox-rows">
+            ${urlRow('Dirección (JSON)', sv.url)}
+            ${urlRow('Dirección iCal', `${sv.icsUrl}?token=${sv.token}`, sv.token)}
+            ${urlRow('Token', sv.token, sv.token)}
+          </div>
+          <div class="row-btns"><button class="btn small" data-inbox="server-create">Cambiar token</button><button class="btn small ghost" data-inbox="server-revoke">Desactivar</button></div>
+          ${examples(sv.url, sv.icsUrl, showToken ? sv.token : 'TU_TOKEN', /^https:/.test(sv.url))}`;
+      }
+    } else {
+      const lc = st.local || {};
+      box.innerHTML = `
+        <label class="setting"><span class="setting-text"><span>Permitir que otras apps envíen a este PC</span>
+          <small>Desactivado por defecto. Solo funciona mientras Alex esté abierto</small></span>
+          <input type="checkbox" data-inbox-enabled ${lc.enabled ? 'checked' : ''} /><span class="switch"></span></label>
+        ${lc.enabled ? `
+          <div class="inbox-opts">
+            <span class="small muted">Desde</span>
+            <select data-inbox-scope>
+              <option value="pc" ${lc.scope === 'pc' ? 'selected' : ''}>Solo este PC</option>
+              <option value="lan" ${lc.scope === 'lan' ? 'selected' : ''}>Mi red de casa</option>
+            </select>
+            <span class="small muted">Puerto</span>
+            <input data-inbox-port inputmode="numeric" value="${esc(String(lc.port))}" maxlength="5" />
+          </div>
+          <p class="small ${lc.error ? 'danger-text' : 'muted'}">${lc.error ? esc(lc.error) : lc.running ? `Escuchando${last}` : 'Parado'}</p>
+          ${lc.scope === 'lan' ? '<p class="small muted">Va sin cifrar (HTTP), así que úsalo solo en tu red de casa: Alex rechaza cualquier petición de fuera. Windows puede preguntarte si permites el acceso a la red.</p>' : ''}
+          ${lc.token ? `
+            <div class="inbox-rows">
+              ${urlRow('Dirección (JSON)', lc.url)}
+              ${urlRow('Dirección iCal', `${lc.icsUrl}?token=${lc.token}`, lc.token)}
+              ${urlRow('Token', lc.token, lc.token)}
+            </div>
+            <div class="row-btns"><button class="btn small" data-inbox="local-regenerate">Cambiar token</button></div>
+            ${examples(lc.url, lc.icsUrl, showToken ? lc.token : 'TU_TOKEN', false)}` : ''}` : `
+          <p class="small muted">Con tu servidor del HomeLab es más cómodo (siempre encendido y con HTTPS). Sin servidor, Alex puede abrir
+            una dirección en este PC para que otras apps le envíen tareas y eventos en JSON o iCal, protegida con un token.</p>`}`;
+    }
+
+    box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      await window.alex.copy(b.dataset.copy);
+      UI.toast('Copiado');
+    }));
+    const run = async (fn, ok) => {
+      try { inboxSt = await fn(); if (ok) UI.toast(ok); } catch (err) { UI.toast(cleanErr(err), { kind: 'info' }); }
+      renderInbox(box);
+    };
+    box.querySelectorAll('[data-inbox]').forEach((b) => b.addEventListener('click', () => {
+      const a = b.dataset.inbox;
+      if (a === 'toggle-token') { showToken = !showToken; renderInbox(box); return; }
+      if (a === 'server-create') run(() => window.alex.inbox.createServerToken(), 'Token creado. Si había uno anterior, ya no funciona.');
+      if (a === 'server-revoke') run(() => window.alex.inbox.revokeServerToken(), 'Buzón desactivado');
+      if (a === 'local-regenerate') run(() => window.alex.inbox.regenerateLocal(), 'Token nuevo. El anterior ya no funciona.');
+    }));
+    const en = box.querySelector('[data-inbox-enabled]');
+    if (en) en.addEventListener('change', () => run(() => window.alex.inbox.setLocal({ enabled: en.checked }), en.checked ? 'Buzón activado en este PC' : 'Buzón desactivado'));
+    const scope = box.querySelector('[data-inbox-scope]');
+    if (scope) scope.addEventListener('change', () => run(() => window.alex.inbox.setLocal({ scope: scope.value })));
+    const port = box.querySelector('[data-inbox-port]');
+    if (port) port.addEventListener('change', () => run(() => window.alex.inbox.setLocal({ port: port.value })));
+  }
+
+  window.alex.inbox.onStatus((st) => { inboxSt = st; renderInbox(document.getElementById('inbox-box')); });
+  window.alex.inbox.status().then((st) => { inboxSt = st; renderInbox(document.getElementById('inbox-box')); });
+
   // ---- inteligencia local
   let aiSt = null;
   function aiRow(kind, st) {
@@ -254,6 +372,7 @@
     ['general', 'General', 'settings'],
     ['inteligencia', 'Inteligencia', 'sparkle'],
     ['calendarios', 'Calendarios', 'calendar'],
+    ['buzon', 'Otras apps', 'inbox'],
     ['datos', 'Datos', 'data'],
   ];
 
@@ -360,6 +479,11 @@
             </form>
           </section>
 
+          <section class="box" data-tab="buzon">
+            <div class="box-head"><h3>${icon('inbox')}Recibir de otras apps</h3></div>
+            <div id="inbox-box"></div>
+          </section>
+
           <section class="box" data-tab="datos">
             <div class="box-head"><h3>${icon('data')}Tus datos</h3></div>
             <p class="muted small">Se guardan en este equipo: <code>${esc(state.file)}</code></p>
@@ -373,6 +497,7 @@
         </div>`;
 
       renderSync(root.querySelector('#sync-box'));
+      renderInbox(root.querySelector('#inbox-box'));
       // pestañas: solo se ve el apartado elegido
       const showTab = (id) => {
         state.settingsTab = id;

@@ -6,6 +6,8 @@
  *   node src/cli.js list-users
  *   node src/cli.js delete-user <usuario>      ¡borra también sus datos!
  *   node src/cli.js fingerprint                huella del certificado HTTPS
+ *   node src/cli.js inbox-token <usuario>      crea (o renueva) el token del buzón para otras apps
+ *   node src/cli.js inbox-revoke <usuario>     anula el token del buzón
  */
 const readline = require('readline');
 const config = require('./config');
@@ -83,8 +85,20 @@ async function main() {
     case 'fingerprint':
       console.log(ensureCert(config.certDir, config.hostnames).fingerprint);
       break;
+    case 'inbox-token':
+      need();
+      console.log('Token del buzón (el anterior deja de funcionar):\n');
+      console.log(`  ${auth.createInboxToken(user.id)}\n`);
+      console.log('Envía tareas y eventos con POST a https://<tu-servidor>:8443/api/inbox (JSON) o /api/inbox/ics (iCal)');
+      console.log('con la cabecera "Authorization: Bearer <token>" o añadiendo ?token=<token> a la dirección.');
+      break;
+    case 'inbox-revoke':
+      need();
+      db.q.deleteInboxToken.run(user.id);
+      console.log('Token del buzón anulado.');
+      break;
     default:
-      console.log('Órdenes: create-user, reset-2fa, set-password, list-users, delete-user, fingerprint');
+      console.log('Órdenes: create-user, reset-2fa, set-password, list-users, delete-user, fingerprint, inbox-token, inbox-revoke');
   }
   db.close();
 }

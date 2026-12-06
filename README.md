@@ -65,6 +65,31 @@ montas el servidor, pulsa *Sincronizar con mi servidor* y conecta: Alex sube tod
 servidor ya tenía datos de otro equipo, se juntan y, en lo que se haya cambiado en los dos sitios, gana el cambio más
 reciente). Alex guarda siempre una copia local, así que funciona aunque el servidor esté apagado.
 
+## Recibir tareas y eventos de otras apps
+
+Otras apps (atajos del móvil, Home Assistant, n8n, un script…) pueden **enviar tareas y eventos** a Alex con una simple
+petición `POST` a una dirección, en **JSON** o en **iCal** (`.ics`, con `VEVENT` y `VTODO`). La dirección, el token y
+ejemplos listos para copiar están en **Ajustes › Recibir de otras apps**.
+
+- **Con servidor**: la dirección es la de tu servidor (`https://…:8443/api/inbox` y `/api/inbox/ics`). Funciona aunque
+  el PC esté apagado y lo recibido llega a todos tus dispositivos al sincronizar. Pulsa *Crear dirección y token*.
+- **Solo este dispositivo**: Alex puede abrir una dirección en el propio PC. Viene **desactivado**; al activarlo eliges
+  si llega solo desde este PC (por defecto) o desde tu red de casa, y solo funciona mientras Alex está abierto.
+
+El token va en la cabecera `Authorization: Bearer …` o al final de la dirección con `?token=…`, solo sirve para añadir
+(no permite leer nada) y se puede cambiar o desactivar cuando quieras.
+
+```bash
+curl -X POST "https://192.168.1.50:8443/api/inbox" -k -H "Authorization: Bearer TU_TOKEN" \
+  -H "Content-Type: application/json" -d '{"title":"Llamar al dentista","due":"2026-12-10T09:00"}'
+curl -X POST "https://192.168.1.50:8443/api/inbox/ics?token=TU_TOKEN" -k --data-binary @evento.ics
+```
+
+Campos: tarea `title`, `due`, `notes`, `remind`; evento `title`, `start`, `end`, `allDay`, `location`, `notes`
+(lo que lleva `start` es un evento). Repeticiones con `rrule` (`"FREQ=WEEKLY;BYDAY=MO"`). Fechas `2026-12-10`,
+`2026-12-10T09:00` o con zona (`…Z`, `…+01:00`). Se pueden enviar varios en una lista `[ … ]`. Si incluyes `uid` (o el
+UID del `.ics`), volver a enviarlo actualiza el mismo elemento en vez de duplicarlo.
+
 Para instalar sin preguntas: `Alex-Setup.exe /S` (solo este dispositivo) o `Alex-Setup.exe /S /DATAMODE=sync`. Añade
 `/AI=1` y `/VOICE=1` para que descargue también la IA y la voz.
 
