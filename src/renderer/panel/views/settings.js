@@ -249,15 +249,27 @@
   window.alex.sync.onStatus((st) => { syncStatus = st; renderSync(document.getElementById('sync-box')); });
   window.alex.sync.status().then((st) => { syncStatus = st; });
 
+  const SECTIONS = [
+    ['apariencia', 'Apariencia', 'palette'],
+    ['general', 'General', 'settings'],
+    ['inteligencia', 'Inteligencia', 'sparkle'],
+    ['calendarios', 'Calendarios', 'calendar'],
+    ['datos', 'Datos', 'data'],
+  ];
+
   window.Views.ajustes = {
     title: () => 'Ajustes',
     sub: () => 'Alex a tu manera',
     render(root) {
       const s = state.settings;
       const themes = AlexThemes.list(s.customThemes);
+      const tab = SECTIONS.some(([id]) => id === state.settingsTab) ? state.settingsTab : SECTIONS[0][0];
       root.innerHTML = `
+        <div class="settings-tabs tabs" role="tablist">
+          ${SECTIONS.map(([id, label, ico]) => `<button class="tab ${tab === id ? 'active' : ''}" role="tab" data-stab="${id}">${icon(ico)}${label}</button>`).join('')}
+        </div>
         <div class="scroll settings">
-          <section class="box">
+          <section class="box" data-tab="apariencia">
             <div class="box-head"><h3>${icon('palette')}Tema</h3></div>
             <div class="themes">
               ${themes.map((t) => {
@@ -279,7 +291,7 @@
             </form>
           </section>
 
-          <section class="box">
+          <section class="box" data-tab="apariencia">
             <div class="box-head"><h3>${icon('smile')}Mascota</h3></div>
             ${toggle('alwaysOnTop', 'Siempre encima', 'Alex se queda por encima de las demás ventanas')}
             ${toggle('openOnHover', 'Abrir al pasar el cursor', 'Si no, haz clic sobre Alex')}
@@ -300,7 +312,7 @@
             </div>
           </section>
 
-          <section class="box">
+          <section class="box" data-tab="general">
             <div class="box-head"><h3>${icon('settings')}General</h3></div>
             <label class="setting">
               <span class="setting-text"><span>Tu nombre</span><small>Para saludarte en Inicio</small></span>
@@ -321,13 +333,13 @@
             <div class="row-btns"><button class="btn small" data-action="test-alert">${icon('bell')}Probar aviso</button></div>
           </section>
 
-          <section class="box">
+          <section class="box" data-tab="inteligencia">
             <div class="box-head"><h3>${icon('sparkle')}Inteligencia</h3><button class="link" data-ai-folder>Carpeta</button></div>
             <p class="muted small">Por defecto todo funciona en este PC, sin enviar nada a internet. Solo se descarga una vez, cuando lo instalas.</p>
             <div id="ai-box"></div>
           </section>
 
-          <section class="box">
+          <section class="box" data-tab="calendarios">
             <div class="box-head"><h3>${icon('calendar')}Calendarios externos</h3><button class="link" data-cal-refresh>Actualizar</button></div>
             <p class="muted small">Añade calendarios de Google, Outlook, festivos… con su enlace iCal (.ics). Se ven en el Calendario y en Inicio, pero Alex nunca los modifica.</p>
             <ul class="cals">${(s.externalCalendars || []).map((c) => {
@@ -348,7 +360,7 @@
             </form>
           </section>
 
-          <section class="box">
+          <section class="box" data-tab="datos">
             <div class="box-head"><h3>${icon('data')}Tus datos</h3></div>
             <p class="muted small">Se guardan en este equipo: <code>${esc(state.file)}</code></p>
             <div class="row-btns">
@@ -361,9 +373,21 @@
         </div>`;
 
       renderSync(root.querySelector('#sync-box'));
+      // pestañas: solo se ve el apartado elegido
+      const showTab = (id) => {
+        state.settingsTab = id;
+        root.querySelectorAll('[data-stab]').forEach((b) => { const on = b.dataset.stab === id; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+        root.querySelectorAll('.settings > [data-tab]').forEach((sec) => { sec.hidden = sec.dataset.tab !== id; });
+        const sc = root.querySelector('.scroll');
+        if (sc) sc.scrollTop = 0;
+      };
+      root.querySelectorAll('[data-stab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.stab)));
+      showTab(tab);
       if (state.focus) {
         const f = root.querySelector(`#${state.focus}`);
         state.focus = null;
+        const host = f && f.closest('[data-tab]');
+        if (host) showTab(host.dataset.tab);
         if (f) setTimeout(() => f.scrollIntoView({ block: 'center', behavior: 'smooth' }), 450);
       }
       renderAi(root.querySelector('#ai-box'));
