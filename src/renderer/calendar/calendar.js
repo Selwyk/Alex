@@ -22,7 +22,7 @@
         return { id: c.id, name: c.name, color: c.color, sub, enabled: c.enabled, err: c.enabled && !!s.error };
       }));
     calsEl.innerHTML = rows.map((r) => `
-      <li class="cw-cal ${r.enabled ? '' : 'off'}">
+      <li class="cw-cal ${r.enabled ? '' : 'off'} ${hidden().includes(r.id) ? 'hid' : 'on'}">
         <label class="cw-check" title="${r.enabled ? 'Mostrar u ocultar este calendario' : 'Actívalo en Ajustes > Calendarios'}">
           <input type="checkbox" data-cal="${esc(r.id)}" ${hidden().includes(r.id) ? '' : 'checked'} ${r.enabled ? '' : 'disabled'} />
           <span class="cbox" style="--c:${esc(r.color)}"><svg viewBox="0 0 24 24"><path d="m6.5 12.5 3.6 3.6L17.5 8.7"/></svg></span>

@@ -10,8 +10,6 @@ html, body { background: var(--bg); }
 .cw-check input { position: absolute; opacity: 0; pointer-events: none; }
 .cw-check .cbox { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 2px solid var(--c); display: grid; place-items: center; transition: background .15s; }
 .cw-check .cbox svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity .12s; }
-.cw-check input:checked + .box { background: var(--c); }
-.cw-check input:checked + .box svg { opacity: 1; }
 .cw-check input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cw-cal-text { display: flex; flex-direction: column; min-width: 0; }
 .cw-cal-text b { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -35,3 +33,15 @@ html, body { background: var(--bg); }
 .cw-main .ev { font-size: 12px; }
 .cw-main .month-grid { grid-template-rows: repeat(6, minmax(86px, 1fr)); }
 .modal-backdrop { inset: 0; border-radius: 0; }
+
+/* Casilla de cada calendario: marcada = relleno de color y tic blanco; desmarcada = hueco y nombre atenuado */
+.cw-check .cbox { background: transparent; }
+.cw-check .cbox svg { display: block; width: 16px; height: 16px; }
+.cw-cal.on .cbox { background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 28%, transparent); }
+.cw-cal.on .cbox svg { opacity: 1; }
+.cw-cal.hid .cbox { background: transparent; box-shadow: none; }
+.cw-cal.hid .cbox svg { opacity: 0; }
+.cw-cal.hid .cw-cal-text { opacity: .5; }
+.cw-cal.hid .cw-cal-text b { text-decoration: line-through; text-decoration-thickness: 1px; }
+.cw-main .agenda-day { margin-top: 16px; }
+.btn.toggled { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
