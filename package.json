@@ -1,7 +1,7 @@
 {
   "name": "alex-asistente",
   "productName": "Alex",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Asistente personal de escritorio con mascota: tareas y calendario.",
   "main": "src/main/main.js",
   "author": "Selwyk",

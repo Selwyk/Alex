@@ -71,6 +71,8 @@ function iconPath(name = 'icon.png') {
   return fs.existsSync(p) ? p : null;
 }
 
+let calWin = null;
+
 function send(win, channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
@@ -283,10 +285,35 @@ function openNoteInAlex(id) {
   openPanel('notas', `note:${id}`);
 }
 
+/* Ventana grande con solo el calendario (panel de calendarios a la izquierda, como Outlook). */
+function openCalendarWindow() {
+  if (panelOpen && !panelPinned) closePanel();
+  if (calWin && !calWin.isDestroyed()) {
+    if (calWin.isMinimized()) calWin.restore();
+    calWin.show();
+    calWin.focus();
+    return;
+  }
+  const wa = screen.getDisplayNearestPoint(mascotCenter()).workArea;
+  const width = Math.min(1280, wa.width - 40);
+  const height = Math.min(820, wa.height - 40);
+  calWin = new BrowserWindow({
+    width, height, x: wa.x + Math.round((wa.width - width) / 2), y: wa.y + Math.round((wa.height - height) / 2),
+    minWidth: 820, minHeight: 560, show: false, title: 'Alex · Calendario', autoHideMenuBar: true,
+    backgroundColor: '#121411', icon: iconPath() || undefined,
+    webPreferences: { preload: path.join(ROOT, 'preload', 'panel.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  calWin.setMenuBarVisibility(false);
+  calWin.loadFile(path.join(ROOT, 'renderer', 'calendar', 'calendar.html'));
+  calWin.once('ready-to-show', () => calWin && calWin.show());
+  calWin.on('closed', () => { calWin = null; });
+}
+
 // ------------------------------------------------------------------ bandeja del sistema
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
     { label: 'Abrir Alex', click: () => openPanel() },
+    { label: 'Abrir el calendario', click: () => openCalendarWindow() },
     { type: 'separator' },
     { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
@@ -335,6 +362,7 @@ function applySettings(patch) {
   }
   if (tray) tray.setContextMenu(buildTrayMenu());
   send(panel, 'settings:changed', s);
+  send(calWin, 'settings:changed', s);
   return s;
 }
 
@@ -419,6 +447,7 @@ function snapshot() {
 
 function pushData() {
   send(panel, 'data:changed', snapshot());
+  send(calWin, 'data:changed', snapshot());
 }
 
 function registerIpc() {
@@ -578,6 +607,7 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('calendar-window:open', () => { openCalendarWindow(); return true; });
   ipcMain.handle('settings:get', () => store.settings);
   ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
 
