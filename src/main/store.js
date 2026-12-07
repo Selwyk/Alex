@@ -49,7 +49,7 @@ const DEFAULT_SETTINGS = {
   sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', notesSynced: false, lastSyncAt: null, lastError: null },
 };
 
-const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions'];
+const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions', 'parentId'];
 const EVENT_FIELDS = ['title', 'notes', 'location', 'start', 'end', 'allDay', 'recurrence', 'reminderMinutes', 'color', 'notified'];
 const NOTE_FIELDS = ['title', 'text', 'color'];
 const FIELDS = { task: TASK_FIELDS, event: EVENT_FIELDS, note: NOTE_FIELDS };
@@ -146,11 +146,15 @@ class Store extends EventEmitter {
     const now = new Date().toISOString();
     this.collection(kind); // tipo válido
     const base = {
-      task: { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 },
+      task: { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0, parentId: null },
       event: { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes },
       note: { title: '', text: '', color: notesUtil.DEFAULT_COLOR },
     }[kind];
-    const item = { id: id || crypto.randomUUID(), ...base, ...this.pick(kind, data || {}), createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
+    const fields = this.pick(kind, data || {});
+    if (kind === 'task' && fields.parentId != null) {
+      if (this.validParent(fields.parentId, id)) this.reopenParent(fields.parentId); else delete fields.parentId;
+    }
+    const item = { id: id || crypto.randomUUID(), ...base, ...fields, createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
     if (!item.title && kind !== 'note') item.title = kind === 'task' ? 'Tarea' : 'Evento';
     this.collection(kind).push(item);
     this.changed(kind);
@@ -161,8 +165,13 @@ class Store extends EventEmitter {
     const item = this.collection(kind).find((x) => x.id === id && !x.deletedAt);
     if (!item) return null;
     const clean = this.pick(kind, patch);
+    if (kind === 'task' && 'parentId' in clean) {
+      if (clean.parentId == null) clean.parentId = null;
+      else if (clean.parentId === item.parentId) { /* sin cambios */ } else if (this.validParent(clean.parentId, item.id)) { if (!item.done) this.reopenParent(clean.parentId); } else delete clean.parentId;
+    }
     // si cambia la fecha, volver a avisar
     if (kind === 'task' && 'due' in clean && clean.due !== item.due) clean.notifiedFor = null;
+    if (kind === 'task' && clean.done && !item.done && this.childrenOf(item.id).some((c) => !c.done)) { delete clean.done; delete clean.doneAt; }
     if (kind === 'event' && 'start' in clean && clean.start !== item.start) clean.notified = [];
     Object.assign(item, clean, { updatedAt: new Date().toISOString(), deviceId: this.data.deviceId });
     this.changed(kind);
@@ -173,6 +182,8 @@ class Store extends EventEmitter {
     const item = this.collection(kind).find((x) => x.id === id && !x.deletedAt);
     if (!item) return false;
     item.deletedAt = item.updatedAt = new Date().toISOString();
+    // al borrar una tarea se borran también sus subtareas
+    if (kind === 'task') for (const c of this.childrenOf(id)) c.deletedAt = c.updatedAt = item.deletedAt;
     this.changed(kind);
     return true;
   }
@@ -180,10 +191,35 @@ class Store extends EventEmitter {
   restore(kind, id) {
     const item = this.collection(kind).find((x) => x.id === id);
     if (!item) return null;
+    const was = item.deletedAt;
     item.deletedAt = null;
     item.updatedAt = new Date().toISOString();
+    if (kind === 'task') {
+      // se recuperan las subtareas que se borraron junto con ella; si el padre sigue borrado, queda como tarea suelta
+      if (item.parentId && !this.data.tasks.some((x) => x.id === item.parentId && !x.deletedAt)) item.parentId = null;
+      if (was) for (const c of this.data.tasks) if (c.parentId === id && c.deletedAt === was) { c.deletedAt = null; c.updatedAt = item.updatedAt; }
+    }
     this.changed(kind);
     return item;
+  }
+
+  // ------------------------------------------------------------ subtareas (un solo nivel)
+  childrenOf(id) {
+    return this.data.tasks.filter((t) => t.parentId === id && !t.deletedAt);
+  }
+
+  /** ¿Puede la tarea `id` colgar de `parentId`? El padre debe existir, no ser subtarea y la tarea no puede tener subtareas. */
+  validParent(parentId, id) {
+    if (!parentId || parentId === id) return false;
+    const p = this.data.tasks.find((x) => x.id === parentId && !x.deletedAt);
+    if (!p || p.parentId) return false;
+    return !(id && this.childrenOf(id).length);
+  }
+
+  /** Una subtarea nueva (o reabierta) pendiente reabre a su padre si estaba hecho. */
+  reopenParent(parentId) {
+    const p = this.data.tasks.find((x) => x.id === parentId && !x.deletedAt);
+    if (p && p.done) { p.done = false; p.doneAt = null; p.updatedAt = new Date().toISOString(); p.deviceId = this.data.deviceId; }
   }
 
   /**
@@ -193,6 +229,11 @@ class Store extends EventEmitter {
   toggleTask(id, now = new Date()) {
     const t = this.data.tasks.find((x) => x.id === id && !x.deletedAt);
     if (!t) return null;
+    if (!t.done) {
+      // la tarea padre no se cierra hasta que se han cerrado todas sus subtareas
+      const pending = this.childrenOf(t.id).filter((c) => !c.done).length;
+      if (pending) return { blocked: 'subtasks', id: t.id, title: t.title, pending };
+    } else if (t.parentId) this.reopenParent(t.parentId);
     if (!t.done && t.recurrence && t.due) return this.advanceTask(t, { now, completed: true });
     return this.update('task', id, { done: !t.done, doneAt: t.done ? null : new Date().toISOString() });
   }
@@ -228,7 +269,9 @@ class Store extends EventEmitter {
    */
   receive(items) {
     const out = [];
-    for (let { kind, id, data } of items || []) { // eslint-disable-line prefer-const
+    // las subtareas después de sus padres, para que el padre ya exista al enlazarlas
+    const ordered = (items || []).slice().sort((a, b) => (a.data && a.data.parentId ? 1 : 0) - (b.data && b.data.parentId ? 1 : 0));
+    for (let { kind, id, data } of ordered) { // eslint-disable-line prefer-const
       if (kind !== 'task' && kind !== 'event') continue;
       if (kind === 'task' && data.done && !data.doneAt) data = { ...data, doneAt: new Date().toISOString() };
       const existing = this.collection(kind).find((x) => x.id === id);

@@ -135,6 +135,7 @@
         case 'DUE': { const d = parseDate(p.value, p.params); if (d) cur.due = d.value; break; }
         case 'DTSTART': { const d = parseDate(p.value, p.params); if (d) cur.start = d.value; break; }
         case 'RRULE': cur.recurrence = parseRRule(p.value); break;
+        case 'RELATED-TO': if (!p.params.RELTYPE || p.params.RELTYPE.toUpperCase() === 'PARENT') cur.parent = p.value; break;
         default: break;
       }
     }
@@ -147,6 +148,7 @@
       priority: t.priority >= 1 && t.priority <= 4 ? 2 : t.priority === 5 ? 1 : 0,
       done: t.status === 'COMPLETED',
       recurrence: (t.due || t.start) && t.recurrence ? t.recurrence : null,
+      ...(t.parent ? { parent: t.parent } : {}),
     }));
   }
 

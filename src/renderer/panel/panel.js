@@ -93,8 +93,14 @@
     const id = row && row.dataset.id;
     const action = t.dataset.action;
     if (action === 'toggle') {
-      row.classList.add('completing');
       const before = state.tasks.find((x) => x.id === id);
+      const kids = state.tasks.filter((x) => x.parentId === id && !x.done).length;
+      if (before && !before.done && kids) {
+        UI.toast(`«${esc(before.title)}» tiene ${kids} subtarea${kids > 1 ? 's' : ''} sin terminar. Ciérra${kids > 1 ? 'las' : 'la'} primero.`, { kind: 'info' });
+        Editor.openTask(before);
+        return;
+      }
+      row.classList.add('completing');
       const res = await window.alex.tasks.toggle(id);
       if (res && before && !before.done && before.recurrence && !res.done) UI.toast(`¡Hecho! Siguiente: ${esc(du.shortWhen(res.due))}`);
     } else if (action === 'edit') {

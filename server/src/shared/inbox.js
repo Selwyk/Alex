@@ -7,6 +7,7 @@
  *   - JSON, un elemento:      { "type": "task", "title": "Llamar al dentista", "due": "2026-12-06T09:00" }
  *                             { "type": "event", "title": "Cena", "start": "2026-12-06T21:00", "end": "2026-12-06T23:00" }
  *     (sin "type": si tiene "start" es un evento, si no una tarea)
+ *     (una tarea puede llevar "parent": uid de su tarea padre, para ser subtarea)
  *   - JSON, varios:           [ {...}, {...} ]   o   { "items": [...] }   o   { "tasks": [...], "events": [...] }
  *   - iCalendar (.ics):       VEVENT → eventos, VTODO → tareas
  *
@@ -88,6 +89,9 @@ function fromObject(o) {
       done: !!o.done,
       recurrence: due ? recurrenceOf(o) : null,
     };
+    // subtarea: «parent» (o parentId / parentUid) es el uid de la tarea padre
+    const parent = o.parent || o.parentId || o.parentUid;
+    if (parent && String(parent) !== String(uid)) data.parentId = idFromUid(String(parent));
     return { kind, id, data };
   }
   const start = toLocal(o.start || o.date || o.when);
@@ -122,7 +126,7 @@ function fromIcs(body) {
     out.push({
       kind: 'task',
       id: t.uid ? idFromUid(t.uid) : crypto.randomUUID(),
-      data: { title: t.title.slice(0, 300), notes: t.notes, due: t.due, remind: !!(t.due && du.hasTime(t.due)), priority: t.priority, done: t.done, recurrence: t.recurrence },
+      data: { title: t.title.slice(0, 300), notes: t.notes, due: t.due, remind: !!(t.due && du.hasTime(t.due)), priority: t.priority, done: t.done, recurrence: t.recurrence, ...(t.parent ? { parentId: idFromUid(t.parent) } : {}) },
     });
   }
   return out;
@@ -162,7 +166,7 @@ function parseBody(body, { contentType = '', format } = {}) {
 /** Elemento completo listo para guardar o sincronizar (lo usa el servidor; la app usa su almacén). */
 function buildItem({ kind, id, data }, { now = new Date().toISOString(), deviceId = 'inbox', createdAt } = {}) {
   const base = kind === 'task'
-    ? { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0 }
+    ? { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0, parentId: null }
     : { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: 10 };
   const item = { id, ...base, ...data, createdAt: createdAt || now, updatedAt: now, deletedAt: null, deviceId };
   if (kind === 'task' && item.done && !item.doneAt) item.doneAt = now;
