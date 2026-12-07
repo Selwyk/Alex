@@ -33,6 +33,24 @@ test('completar una tarea que se repite la pasa a la siguiente fecha', () => {
   assert.equal(r.completions, 1);
 });
 
+test('«desde que se completa»: la siguiente es hoy + intervalo, no la fecha prevista', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'Regar', due: '2026-12-01T08:00', recurrence: { freq: 'weekly', interval: 2, from: 'completion' } });
+  const r = s.toggleTask(t.id, new Date(2026, 11, 7, 10, 0));
+  assert.equal(r.due, '2026-12-21T08:00');
+  assert.equal(r.recurrence.from, 'completion');
+  const u = s.create('task', { title: 'Filtro', due: '2026-12-01', recurrence: { freq: 'monthly', interval: 1 } });
+  assert.equal(s.toggleTask(u.id, new Date(2026, 11, 7, 10, 0)).due, '2027-01-01', 'por defecto cuenta desde la fecha prevista');
+});
+
+test('«desde que se completa» respeta el número de veces', () => {
+  const s = tmpStore();
+  const t = s.create('task', { title: 'X', due: '2026-12-01', recurrence: { freq: 'daily', interval: 3, from: 'completion', count: 2 } });
+  const r = s.toggleTask(t.id, new Date(2026, 11, 7, 10, 0));
+  assert.equal(r.due, '2026-12-10');
+  assert.equal(s.toggleTask(t.id, new Date(2026, 11, 10, 10, 0)).done, true);
+});
+
 test('la última repetición cierra la tarea', () => {
   const s = tmpStore();
   const t = s.create('task', { title: 'Fisio', due: '2026-12-07', recurrence: { freq: 'weekly', interval: 1, byWeekday: [1], count: 2 } });
