@@ -63,9 +63,12 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe --clobber
         env:
           GH_TOKEN: ${{ github.token }}
+      # El instalador (~220 MB) solo se guarda como artefacto en ejecuciones manuales
+      # o al publicar una release; en push y PR solo se comprueba que compila.
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'release'
         with:
           name: Alex-windows
           path: |
             dist/*.exe
-          retention-days: 14
+          retention-days: 1
