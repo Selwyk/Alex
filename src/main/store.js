@@ -205,6 +205,15 @@ class Store extends EventEmitter {
   }
 
   advanceTask(t, { now, completed }) {
+    if (completed && t.recurrence.from === 'completion') {
+      // «cada X desde que se completa»: la siguiente es hoy + X (no la fecha prevista)
+      const completions = (t.completions || 0) + 1;
+      const next = rec.nextFromCompletion(t.due, t.recurrence, now);
+      const rule = { ...t.recurrence };
+      if (rule.count) rule.count -= 1;
+      if (!next || rule.count < 1) return this.update('task', t.id, { done: true, doneAt: new Date().toISOString(), completions });
+      return this.update('task', t.id, { due: du.toLocalString(next, du.hasTime(t.due)), completions, recurrence: rule, notifiedFor: null });
+    }
     const due = du.parseLocal(t.due);
     const endOfToday = du.addDays(du.startOfDay(now), 1);
     // la siguiente después de la fecha actual y, si iba atrasada, después de hoy

@@ -37,7 +37,7 @@
     sel.value = opts.some(([v]) => v === cur) ? cur : 'day';
   }
 
-  function recurrenceFields(rule, startKey) {
+  function recurrenceFields(rule, startKey, { withFrom = false } = {}) {
     const startDay = startKey ? du.parseLocal(startKey).getDay() : new Date().getDay();
     let mode = 'none';
     if (rule) {
@@ -61,6 +61,13 @@
         <label>Cada</label>
         <div class="with-unit"><input type="number" name="rinterval" min="1" max="99" value="${(rule && rule.interval) || 1}" /><span class="unit"></span></div>
       </div>
+      ${withFrom ? `<div class="field wide rec-extra rec-from">
+        <label>Contar desde</label>
+        <select name="rfrom">
+          <option value="scheduled" ${rule && rule.from === 'completion' ? '' : 'selected'}>La fecha prevista</option>
+          <option value="completion" ${rule && rule.from === 'completion' ? 'selected' : ''}>El día en que la complete</option>
+        </select>
+      </div>` : ''}
       <div class="field rec-extra rec-monthly">
         <label>Qué día</label>
         <select name="rmonthly" data-initial="${monthlyMode(rule)}"></select>
@@ -87,12 +94,14 @@
     const mode = form.rmode.value;
     if (mode === 'none') return null;
     const rule = { freq: mode === 'weekdays' ? 'weekly' : mode, interval: Math.max(1, parseInt(form.rinterval.value, 10) || 1) };
+    const fromCompletion = form.rfrom && form.rfrom.value === 'completion' && mode !== 'weekdays';
+    if (fromCompletion) rule.from = 'completion';
     if (mode === 'weekdays') { rule.byWeekday = [1, 2, 3, 4, 5]; rule.interval = 1; }
-    if (mode === 'weekly') {
+    if (mode === 'weekly' && !fromCompletion) {
       rule.byWeekday = [...form.querySelectorAll('input[name=rday]:checked')].map((i) => +i.value);
       if (!rule.byWeekday.length) delete rule.byWeekday;
     }
-    if (mode === 'monthly') {
+    if (mode === 'monthly' && !fromCompletion) {
       const d = form.date.value ? du.parseLocal(form.date.value) : new Date();
       const m = form.rmonthly.value;
       if (m === 'last') rule.byMonthDay = [-1];
@@ -107,9 +116,12 @@
   function syncRecurrenceUI(form) {
     const mode = form.rmode.value;
     form.querySelectorAll('.rec-extra').forEach((n) => { n.hidden = mode === 'none'; });
-    form.querySelector('.rec-days').hidden = mode !== 'weekly';
+    const fromSel = form.querySelector('.rec-from');
+    if (fromSel) fromSel.hidden = mode === 'none' || mode === 'weekdays';
+    const fromCompletion = !!form.rfrom && form.rfrom.value === 'completion' && mode !== 'weekdays';
+    form.querySelector('.rec-days').hidden = mode !== 'weekly' || fromCompletion;
     form.querySelector('.rec-interval').hidden = mode === 'none' || mode === 'weekdays';
-    form.querySelector('.rec-monthly').hidden = mode !== 'monthly';
+    form.querySelector('.rec-monthly').hidden = mode !== 'monthly' || fromCompletion;
     form.querySelector('.rec-interval .unit').textContent = UNIT[mode] || '';
     fillMonthly(form);
     form.querySelector('.rec-until').hidden = mode === 'none' || form.rend.value !== 'until';
@@ -150,6 +162,7 @@
       const upd = () => syncRecurrenceUI(form);
       form.rmode.addEventListener('change', upd);
       form.rend.addEventListener('change', upd);
+      if (form.rfrom) form.rfrom.addEventListener('change', upd);
       if (form.date) form.date.addEventListener('change', upd);
       upd();
     }
@@ -172,7 +185,7 @@
         <div class="field"><label>Fecha</label><input type="date" name="date" value="${w.date}" /></div>
         <div class="field"><label>Hora</label><input type="time" name="time" value="${w.time}" /></div>
         <label class="toggle wide"><input type="checkbox" name="remind" ${t.remind ? 'checked' : ''}/><span class="switch"></span>Avisarme a esa hora</label>
-        ${recurrenceFields(t.recurrence, w.date)}
+        ${recurrenceFields(t.recurrence, w.date, { withFrom: true })}
         <div class="field wide"><label>Notas</label><textarea name="notes" rows="3" placeholder="Opcional">${esc(t.notes || '')}</textarea></div>`,
       onSave: async (f) => {
         const recurrence = readRecurrence(f);
