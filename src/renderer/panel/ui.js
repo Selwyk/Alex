@@ -83,6 +83,13 @@
     return eventOccurrences(from, to).filter((o) => du.sameDay(o.start, day) || (o.start < from && o.end > from));
   }
 
+  /** ¿Se muestra este evento? Los calendarios ocultos (settings.hiddenCalendars) no se pintan; el propio es 'own'. */
+  function calendarVisible(o) {
+    const hidden = state.settings.hiddenCalendars || [];
+    const e = o.event || o;
+    return !hidden.includes(e.calendarId || 'own');
+  }
+
   function tasksOnDay(day) {
     const key = du.toDateKey(day);
     return state.tasks.filter((t) => t.due && t.due.slice(0, 10) === key);
@@ -160,7 +167,7 @@
   }
 
   window.UI = {
-    state, esc, icon, hydrateIcons, pendingTasks, taskBucket, sortTasks, eventOccurrences, eventsOnDay, tasksOnDay,
+    state, esc, icon, hydrateIcons, pendingTasks, taskBucket, sortTasks, eventOccurrences, eventsOnDay, calendarVisible, tasksOnDay,
     taskRow, eventRow, empty, mountEmptyFaces, toast, greeting,
   };
 })();

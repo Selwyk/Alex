@@ -110,6 +110,8 @@
       if (on) avatar.setExpression('wink', 1200);
     } else if (action === 'delete-note') {
       deleteWithUndo('note', state.notes.find((x) => x.id === id));
+    } else if (action === 'open-calendar-window') {
+      window.alex.openCalendarWindow();
     } else if (action === 'show-stickies') {
       window.alex.setSettings({ showStickies: true });
     } else if (action === 'edit-event') {

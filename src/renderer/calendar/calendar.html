@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
+  <title>Alex · Calendario</title>
+  <link rel="stylesheet" href="../common/themes.css" />
+  <link rel="stylesheet" href="../common/alex-face.css" />
+  <link rel="stylesheet" href="../panel/panel.css" />
+  <link rel="stylesheet" href="calendar.css" />
+</head>
+<body class="calwin">
+  <div class="cw">
+    <aside class="cw-side">
+      <div class="cw-mini" id="mini"></div>
+      <div class="cw-section">Calendarios</div>
+      <ul class="cw-cals" id="cals"></ul>
+    </aside>
+    <main class="cw-main" id="view"></main>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script src="../../shared/dateutil.js"></script>
+  <script src="../../shared/recurrence.js"></script>
+  <script src="../../shared/notes.js"></script>
+  <script src="../common/themes.js"></script>
+  <script src="../common/icons.js"></script>
+  <script src="../common/alex-face.js"></script>
+  <script src="../panel/ui.js"></script>
+  <script src="../panel/editor.js"></script>
+  <script src="../panel/views/calendar.js"></script>
+  <script src="calendar.js"></script>
+</body>
+</html>

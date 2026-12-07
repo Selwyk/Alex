@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld('alex', {
     revokeServerToken: invoke('inbox:server-revoke'),
     onStatus: on('inbox:status'),
   },
+  openCalendarWindow: invoke('calendar-window:open'),
   copy: invoke('app:copy'),
   ai: {
     status: invoke('ai:status'),

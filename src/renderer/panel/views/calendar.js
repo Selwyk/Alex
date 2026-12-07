@@ -4,7 +4,6 @@
   const du = AlexShared.dateutil;
   const { state, esc, icon } = UI;
   window.Views = window.Views || {};
-  const MAXEV = 2;
   const HEAD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
   window.Views.calendario = {
@@ -13,7 +12,8 @@
       const m = state.calMonth || new Date();
       return `${du.MESES[m.getMonth()].replace(/^./, (c) => c.toUpperCase())} de ${m.getFullYear()}`;
     },
-    render(root) {
+    render(root, opts = {}) {
+      const MAXEV = opts.big ? 4 : 2;
       const now = new Date();
       if (!state.calMonth) state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       if (!state.calSelected) state.calSelected = du.toDateKey(now);
@@ -21,7 +21,7 @@
       const first = new Date(m.getFullYear(), m.getMonth(), 1);
       const gridStart = du.addDays(first, -((first.getDay() + 6) % 7));
       const gridEnd = du.addDays(gridStart, 42);
-      const occ = UI.eventOccurrences(gridStart, gridEnd);
+      const occ = UI.eventOccurrences(gridStart, gridEnd).filter(UI.calendarVisible);
       const byDay = {};
       occ.forEach((o) => { (byDay[du.toDateKey(o.start)] = byDay[du.toDateKey(o.start)] || []).push(o); });
       const taskDays = {};
@@ -48,19 +48,22 @@
       }
 
       const sel = du.parseLocal(state.calSelected);
-      const dayEvents = UI.eventsOnDay(sel);
+      const dayEvents = UI.eventsOnDay(sel).filter(UI.calendarVisible);
       const dayTasks = UI.tasksOnDay(sel);
       root.innerHTML = `
         <div class="toolbar">
           <div class="month-nav">
-            <button class="icon-btn" data-month="-1" title="Mes anterior">${icon('left')}</button>
-            <button class="icon-btn" data-month="1" title="Mes siguiente">${icon('right')}</button>
             <h2 class="month-title">${esc(du.MESES[m.getMonth()].replace(/^./, (c) => c.toUpperCase()))} <span>${m.getFullYear()}</span></h2>
+            <button class="icon-btn" data-month="-1" title="Mes anterior">${icon('left')}</button>
             <button class="btn ghost small" data-month="0">Hoy</button>
+            <button class="icon-btn" data-month="1" title="Mes siguiente">${icon('right')}</button>
           </div>
-          <button class="btn primary small" data-new="event">${icon('plus')}Nuevo evento</button>
+          <div class="toolbar-end">
+            ${opts.big ? '' : `<button class="btn small" data-action="open-calendar-window" title="Abrir el calendario en una ventana grande">${icon('calendar')}Ventana grande</button>`}
+            <button class="btn primary small" data-new="event">${icon('plus')}Nuevo evento</button>
+          </div>
         </div>
-        <div class="calendar">
+        <div class="calendar ${opts.big ? 'big' : ''}">
           <div class="month">
             <div class="month-head">${HEAD.map((h) => `<span>${h}</span>`).join('')}</div>
             <div class="month-grid">${cells}</div>
