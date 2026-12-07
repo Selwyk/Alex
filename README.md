@@ -8,11 +8,11 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 >
 > «Alex, pon una reunión el próximo lunes a las ocho, que se repita los lunes durante cuatro semanas»
 
-**Descarga:** el instalador de Windows está en [Releases](https://github.com/Selwyk/Asistente/releases).
+**Descarga:** el instalador de Windows está en [Releases](https://github.com/Selwyk/Alex/releases).
 
 ![Inicio](docs/img/inicio.png)
 
-## Qué hace esta primera versión
+## Qué hace (versión 0.2)
 
 - **Mascota** pequeña y arrastrable a cualquier parte de la pantalla (recuerda su sitio).
   - Opción de estar **siempre encima** de las demás ventanas.
@@ -22,7 +22,8 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 - **Panel** que crece desde la mascota, con menú a la izquierda: Inicio, Tareas, Calendario, Notas y huecos para los próximos módulos (Hábitos, Enfoque).
   - **Inicio**: resumen del día (tareas pendientes y vencidas, eventos de hoy, próximo aviso) y agenda de los próximos días.
   - **Tareas**: pendientes agrupadas (vencidas, hoy, mañana, esta semana…), completadas, alta rápida, edición y **tareas periódicas** (cada día, días laborables, ciertos días de la semana, cada N semanas, el día X o el último día de cada mes, el primer/último lunes del mes, cada año). Al completarla pasa a la siguiente fecha; si iba atrasada, salta a la próxima a partir de mañana; y se puede «saltar esta vez». Pestaña *Periódicas* para verlas todas.
-  - **Calendario**: vista mensual, lista del día, eventos de día completo o con hora, repeticiones (diaria, semanal con días concretos, laborables, mensual, anual; hasta una fecha o un número de veces).
+  - **Calendario**: vista mensual con el mes y el año a la izquierda de la cabecera, seguidos de la flecha anterior, «Hoy» y la flecha siguiente; lista del día, eventos de día completo o con hora, repeticiones (diaria, semanal con días concretos, laborables, mensual, anual; hasta una fecha o un número de veces).
+  - **Ventana grande del calendario** (botón «Ventana grande» o «Abrir el calendario» en la bandeja): una ventana solo con el calendario. A la izquierda, un minicalendario y la lista de calendarios (el de Alex y los externos) con una casilla para mostrar u ocultar cada uno (se guarda en los ajustes). A la derecha, la agenda: el día elegido y los días siguientes; el botón **Tareas** añade las tareas con fecha, ordenadas junto a los eventos.
   - **Calendarios externos de solo lectura**: suscripción por enlace iCal/ICS (Google Calendar, Outlook, festivos…), cada uno con su color.
   - **Notas**: tablero de notas de colores con buscador. Cualquier nota se puede sacar al escritorio como **post-it flotante**:
     se escribe directamente en él, se mueve arrastrando su franja de arriba, cambia de tamaño desde los bordes, y cada
@@ -31,12 +32,15 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
     También por orden: «nota: código del portal 4417» o «post-it: llamar a Marta».
 - **Órdenes en lenguaje natural** en español, sin servicios externos: fechas («mañana», «pasado mañana», «el próximo lunes», «el 15 de diciembre», «dentro de 20 minutos»), horas («a las nueve y media de la tarde», «de 10 a 11:30»), repeticiones («todos los días», «cada martes y jueves», «de lunes a viernes», «todos los días laborables», «todas las mañanas», «los lunes cada dos semanas», «el último día de cada mes», «el primer lunes de cada mes», «tarea diaria: …», «durante cuatro semanas», «3 veces», «hasta el 31 de enero»). Mientras escribes ves cómo lo ha entendido, y siempre puedes **deshacer**.
 - **Avisos**: notificación de Windows, alarma sonora y la mascota en modo aviso. Se pueden marcar como hechos, posponer 10 minutos o descartar.
+- **Ajustes** en pestañas (Apariencia, General, Inteligencia, Calendarios, Otras apps y Datos).
 - **Temas de color** (Lima, Océano, Atardecer, Lavanda, Chicle, Claro) y temas personalizados.
 - **Atajos**: `Ctrl+Alt+A` abre o cierra Alex desde cualquier sitio · `Ctrl+K` va a la caja de órdenes · `Ctrl+1/2/3/4` cambia de módulo · `Ctrl+N` en un post-it crea otro · `Esc` cierra.
 
 | Calendario | Tareas | Ajustes |
 | --- | --- | --- |
 | ![Calendario](docs/img/calendario.png) | ![Tareas](docs/img/tareas.png) | ![Ajustes](docs/img/ajustes.png) |
+
+![Ventana grande del calendario](docs/img/calendario-ventana.png)
 
 ![Notas y post-its en el escritorio](docs/img/notas.png)
 
@@ -125,7 +129,9 @@ src/
   preload/     puente seguro entre las ventanas y el proceso principal
   renderer/
     mascot/    ventana de la mascota
-    panel/     aplicación (vistas de Inicio, Tareas, Calendario y Ajustes)
+    panel/     aplicación (vistas de Inicio, Tareas, Calendario, Notas y Ajustes)
+    calendar/  ventana grande del calendario
+    sticky/    post-its del escritorio
     common/    cara de Alex y sus expresiones, temas, iconos
   shared/      intérprete de órdenes, repeticiones, fechas e iCal (con pruebas en test/)
 server/        servidor Docker para el HomeLab (API + SQLite, contraseña + TOTP)
