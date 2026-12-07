@@ -100,6 +100,13 @@
     const now = new Date();
     const bucket = taskBucket(t, now);
     const chips = [];
+    const parent = t.parentId && state.tasks.find((x) => x.id === t.parentId);
+    if (parent) chips.push(`<span class="chip sub" title="Subtarea de «${esc(parent.title)}»">${icon('subtask')}${esc(parent.title)}</span>`);
+    const kids = state.tasks.filter((x) => x.parentId === t.id);
+    if (kids.length) {
+      const doneKids = kids.filter((x) => x.done).length;
+      chips.push(`<span class="chip ${doneKids === kids.length ? 'accent' : ''}" title="Subtareas hechas">${icon('subtask')}${doneKids}/${kids.length}</span>`);
+    }
     if (t.due) chips.push(`<span class="chip ${bucket === 'overdue' && !t.done ? 'danger' : bucket === 'today' ? 'accent' : ''}">${icon('clock')}${esc(du.shortWhen(t.due, now))}</span>`);
     if (t.recurrence) chips.push(`<span class="chip" title="${esc(rec.describe(t.recurrence))}">${icon('repeat')}${esc(rec.describe(t.recurrence, { limit: false }))}</span>`);
     if (t.remind && t.due && du.hasTime(t.due) && !compact) chips.push(`<span class="chip ghost" title="Te avisaré a esa hora">${icon('bell')}</span>`);

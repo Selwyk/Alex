@@ -459,8 +459,8 @@ function registerIpc() {
     const a = alerts.resolve(key, action);
     if (a && action === 'done' && a.kind === 'task') {
       const t = store.data.tasks.find((x) => x.id === a.itemId && !x.deletedAt);
-      if (t && !t.done) store.toggleTask(t.id);
-      mascotExpression('happy', 1600);
+      const r = t && !t.done ? store.toggleTask(t.id) : null;
+      mascotExpression(r && r.blocked ? 'curious' : 'happy', 1600);
     }
     return a;
   });
@@ -515,7 +515,8 @@ function registerIpc() {
   ipcMain.handle('task:update', (_e, id, patch) => store.update('task', id, patch));
   ipcMain.handle('task:toggle', (_e, id) => {
     const t = store.toggleTask(id);
-    if (t) mascotExpression(t.done || t.completions ? 'happy' : 'normal', 1600);
+    if (t && t.blocked) mascotExpression('curious', 1600);
+    else if (t) mascotExpression(t.done || t.completions ? 'happy' : 'normal', 1600);
     return t;
   });
   ipcMain.handle('task:skip', (_e, id) => store.skipTask(id));

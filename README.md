@@ -22,6 +22,7 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 - **Panel** que crece desde la mascota, con menú a la izquierda: Inicio, Tareas, Calendario, Notas y huecos para los próximos módulos (Hábitos, Enfoque).
   - **Inicio**: resumen del día (tareas pendientes y vencidas, eventos de hoy, próximo aviso) y agenda de los próximos días.
   - **Tareas**: pendientes agrupadas (vencidas, hoy, mañana, esta semana…), completadas, alta rápida, edición y **tareas periódicas** (cada día, días laborables, ciertos días de la semana, cada N semanas, el día X o el último día de cada mes, el primer/último lunes del mes, cada año). Al completarla pasa a la siguiente fecha; si iba atrasada, salta a la próxima a partir de mañana; y se puede «saltar esta vez». Pestaña *Periódicas* para verlas todas.
+    - **Subtareas**: al editar una tarea puedes añadirle subtareas (o marcar otra tarea como «Es subtarea de…»; un solo nivel). La tarea padre no se puede cerrar hasta que se cierran todas sus subtareas, y si añades o reabres una subtarea, el padre se reabre. Las subtareas también salen en el listado general con el nombre de su padre, y el padre muestra cuántas lleva hechas (1/3). Borrar el padre borra sus subtareas (y «Deshacer» las recupera). Se sincronizan con el servidor como cualquier otra tarea.
   - **Calendario**: vista mensual con el mes y el año a la izquierda de la cabecera, seguidos de la flecha anterior, «Hoy» y la flecha siguiente; lista del día, eventos de día completo o con hora, repeticiones (diaria, semanal con días concretos, laborables, mensual, anual; hasta una fecha o un número de veces).
   - **Ventana grande del calendario** (botón «Ventana grande» o «Abrir el calendario» en la bandeja): una ventana solo con el calendario. A la izquierda, un minicalendario y la lista de calendarios (el de Alex y los externos) con una casilla para mostrar u ocultar cada uno (se guarda en los ajustes). A la derecha, la agenda: el día elegido y los días siguientes; el botón **Tareas** añade las tareas con fecha, ordenadas junto a los eventos.
   - **Calendarios externos de solo lectura**: suscripción por enlace iCal/ICS (Google Calendar, Outlook, festivos…), cada uno con su color.
@@ -41,6 +42,10 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 | ![Calendario](docs/img/calendario.png) | ![Tareas](docs/img/tareas.png) | ![Ajustes](docs/img/ajustes.png) |
 
 ![Ventana grande del calendario](docs/img/calendario-ventana.png)
+
+| Subtareas en el listado | Editar una tarea con subtareas |
+| --- | --- |
+| ![Subtareas](docs/img/subtareas.png) | ![Editor de subtareas](docs/img/subtareas-editor.png) |
 
 ![Notas y post-its en el escritorio](docs/img/notas.png)
 
@@ -89,7 +94,7 @@ curl -X POST "https://192.168.1.50:8443/api/inbox" -k -H "Authorization: Bearer 
 curl -X POST "https://192.168.1.50:8443/api/inbox/ics?token=TU_TOKEN" -k --data-binary @evento.ics
 ```
 
-Campos: tarea `title`, `due`, `notes`, `remind`; evento `title`, `start`, `end`, `allDay`, `location`, `notes`
+Campos: tarea `title`, `due`, `notes`, `remind`, `parent` (el `uid` de otra tarea: la convierte en su subtarea; en iCal, `RELATED-TO`); evento `title`, `start`, `end`, `allDay`, `location`, `notes`
 (lo que lleva `start` es un evento). Repeticiones con `rrule` (`"FREQ=WEEKLY;BYDAY=MO"`). Fechas `2026-12-10`,
 `2026-12-10T09:00` o con zona (`…Z`, `…+01:00`). Se pueden enviar varios en una lista `[ … ]`. Si incluyes `uid` (o el
 UID del `.ics`), volver a enviarlo actualiza el mismo elemento en vez de duplicarlo.

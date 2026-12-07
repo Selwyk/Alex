@@ -86,3 +86,48 @@ test('guarda en disco y vuelve a cargar', () => {
   assert.equal(again.snapshot().events[0].title, 'Reunión');
   assert.equal(again.data.deviceId, s.data.deviceId);
 });
+
+test('subtareas: el padre no se cierra hasta cerrar todas las hijas', () => {
+  const s = tmpStore();
+  const p = s.create('task', { title: 'Mudanza' });
+  const a = s.create('task', { title: 'Cajas', parentId: p.id });
+  const b = s.create('task', { title: 'Furgoneta', parentId: p.id });
+  assert.equal(a.parentId, p.id);
+  const r = s.toggleTask(p.id);
+  assert.equal(r.blocked, 'subtasks');
+  assert.equal(r.pending, 2);
+  assert.equal(s.update('task', p.id, { done: true }).done, false, 'tampoco por update directo');
+  s.toggleTask(a.id);
+  assert.equal(s.toggleTask(p.id).blocked, 'subtasks');
+  s.toggleTask(b.id);
+  assert.equal(s.toggleTask(p.id).done, true);
+  // reabrir una hija reabre al padre
+  s.toggleTask(a.id);
+  assert.equal(s.data.tasks.find((x) => x.id === p.id).done, false);
+});
+
+test('subtareas: un solo nivel, padre válido, borrado en cascada y deshacer', () => {
+  const s = tmpStore();
+  const p = s.create('task', { title: 'Padre' });
+  const c = s.create('task', { title: 'Hija', parentId: p.id });
+  assert.equal(s.create('task', { title: 'Nieta', parentId: c.id }).parentId, null, 'no hay subtareas de subtareas');
+  assert.equal(s.create('task', { title: 'Huérfana', parentId: 'no-existe' }).parentId, null);
+  assert.equal(s.update('task', p.id, { parentId: c.id }).parentId, null, 'un padre con hijas no pasa a ser hija');
+  s.remove('task', p.id);
+  assert.equal(s.snapshot().tasks.filter((t) => t.title !== 'Nieta' && t.title !== 'Huérfana').length, 0, 'se borran también las hijas');
+  s.restore('task', p.id);
+  assert.equal(s.snapshot().tasks.filter((t) => t.parentId === p.id).length, 1, 'deshacer recupera las hijas');
+});
+
+test('subtareas: crear una hija reabre al padre hecho; llegan por el buzón', () => {
+  const s = tmpStore();
+  const p = s.create('task', { title: 'Padre' });
+  s.toggleTask(p.id);
+  s.create('task', { title: 'Nueva hija', parentId: p.id });
+  assert.equal(s.data.tasks.find((x) => x.id === p.id).done, false);
+  const inbox = require('../src/shared/inbox');
+  const { items } = inbox.parseBody(JSON.stringify([{ type: 'task', uid: 'h1', title: 'Hija', parent: 'p1' }, { type: 'task', uid: 'p1', title: 'Madre' }]), { contentType: 'application/json' });
+  s.receive(items);
+  const madre = s.data.tasks.find((x) => x.title === 'Madre');
+  assert.equal(s.data.tasks.find((x) => x.title === 'Hija').parentId, madre.id);
+});
