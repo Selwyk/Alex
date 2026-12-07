@@ -8,7 +8,7 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 >
 > «Alex, pon una reunión el próximo lunes a las ocho, que se repita los lunes durante cuatro semanas»
 
-**Descarga:** el instalador de Windows está en [Releases](https://github.com/Selwyk/Asistente/releases).
+**Descarga:** el instalador de Windows está en [Releases](https://github.com/Selwyk/Alex/releases).
 
 ![Inicio](docs/img/inicio.png)
 
