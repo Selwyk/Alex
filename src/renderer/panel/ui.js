@@ -60,8 +60,11 @@
   /** Repeticiones de todos los eventos entre dos fechas: [{ event, start: Date, end: Date }] */
   function eventOccurrences(from, to) {
     const out = [];
+    const hiddenEv = state.settings.hiddenEvents || [];
     for (const e of state.events.concat(state.external || [])) {
       if (!e.start) continue;
+      const hid = e.readOnly ? hiddenEv.filter((h) => h.id === e.id) : [];
+      if (hid.some((h) => !h.date)) continue; // oculto entero
       const startD = du.parseLocal(e.start);
       const endD = e.end ? du.parseLocal(e.end) : null;
       const dur = endD ? endD - startD : (e.allDay ? 0 : 3600000);
@@ -71,6 +74,7 @@
         const end = new Date(o.getTime() + dur);
         if (end < from && !(e.allDay && du.sameDay(o, from))) continue;
         if (e.exdates && e.exdates.length && (e.exdates.includes(du.toLocalString(o, !e.allDay)) || e.exdates.includes(du.toDateKey(o)))) continue;
+        if (hid.length && hid.some((h) => h.date === du.toDateKey(o))) continue; // solo ese día
         out.push({ event: e, start: o, end });
       }
     }
@@ -122,7 +126,7 @@
     const time = e.allDay ? 'Todo el día' : `${du.formatTime(o.start)}${e.end ? ` – ${du.formatTime(o.end)}` : ''}`;
     const live = !e.allDay && o.start <= now && o.end > now;
     return `
-      <li class="event ${live ? 'live' : ''} ${e.readOnly ? 'external' : ''}" data-id="${esc(e.id)}" data-action="edit-event" ${e.readOnly ? `title="${esc(e.calendarName)} · solo lectura"` : ''}>
+      <li class="event ${live ? 'live' : ''} ${e.readOnly ? 'external' : ''}" data-id="${esc(e.id)}" data-date="${du.toDateKey(o.start)}" data-action="edit-event" ${e.readOnly ? `title="${esc(e.calendarName)} · solo lectura"` : ''}>
         <span class="event-bar" ${e.color ? `style="background:${esc(e.color)}"` : ''}></span>
         <div class="event-body">
           <div class="event-title">${esc(e.title)}${e.recurrence ? ` <span class="mini">${icon('repeat')}</span>` : ''}</div>

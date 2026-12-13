@@ -286,7 +286,7 @@
   }
 
   /* Evento de un calendario externo: solo se puede ver. */
-  function showExternal(ev) {
+  function showExternal(ev, date) {
     if (!ev) return;
     const when = ev.allDay ? `${du.describeWhen(ev.start)} · todo el día` : `${du.describeWhen(ev.start)}${ev.end ? ` – ${du.formatTime(du.parseLocal(ev.end))}` : ''}`;
     const root = document.getElementById('modal-root');
@@ -302,10 +302,35 @@
               ${ev.notes ? `<div class="ro-notes">${esc(ev.notes)}</div>` : ''}
             </div>
           </div>
-          <div class="modal-foot"><span class="grow"></span><button type="button" class="btn primary" data-close>Cerrar</button></div>
+          <div class="modal-foot">
+            <button type="button" class="btn ghost" data-hide="all" title="Deja de mostrarlo en Alex; en el calendario original no cambia nada">${icon('eye')}${ev.recurrence ? 'Ocultar toda la serie' : 'Ocultar evento'}</button>
+            ${ev.recurrence && date ? `<button type="button" class="btn ghost" data-hide="day">Ocultar solo este día</button>` : ''}
+            <span class="grow"></span><button type="button" class="btn primary" data-close>Cerrar</button>
+          </div>
         </div>
       </div>`;
     const backdrop = root.firstElementChild;
+    backdrop.querySelectorAll('[data-hide]').forEach((b) => b.addEventListener('click', () => {
+      const day = b.dataset.hide === 'day';
+      const entry = { id: ev.id, date: day ? date : null, title: ev.title, calendarName: ev.calendarName, color: ev.color };
+      const s = window.UI.state.settings;
+      const list = (s.hiddenEvents || []).filter((h) => !(h.id === ev.id && (h.date || null) === entry.date));
+      list.push(entry);
+      window.UI.state.settings = { ...s, hiddenEvents: list };
+      window.alex.setSettings({ hiddenEvents: list });
+      close();
+      window.Panel.render();
+      window.UI.toast(`«${ev.title}» oculto${day ? ' ese día' : ''}`, {
+        kind: 'info',
+        action: 'Deshacer',
+        onAction: () => {
+          const back = (window.UI.state.settings.hiddenEvents || []).filter((h) => h !== entry && !(h.id === entry.id && (h.date || null) === entry.date));
+          window.UI.state.settings = { ...window.UI.state.settings, hiddenEvents: back };
+          window.alex.setSettings({ hiddenEvents: back });
+          window.Panel.render();
+        },
+      });
+    }));
     const close = () => { root.innerHTML = ''; window.Panel.setModalOpen(false); };
     window.Panel.setModalOpen(true);
     backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(); });

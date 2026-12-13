@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS = {
   showStickies: true, // post-its en el escritorio (se pueden ocultar todos de golpe)
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
   hiddenCalendars: [], // calendarios ocultos en la vista de calendario: 'own' (el de Alex) o el id de cada externo
+  hiddenEvents: [], // eventos concretos de calendarios externos que se han ocultado: [{ id, date|null, title, calendarName, color }] (date vacío = toda la serie)
   calendarShowTasks: true, // ventana grande del calendario: mostrar en la agenda las tareas con fecha
   // buzón local para otras apps (solo en modo «solo este dispositivo»; con servidor se usa el del servidor)
   inbox: { enabled: false, scope: 'pc', port: 8765, tokenEnc: '', serverTokenEnc: '', lastReceivedAt: null },

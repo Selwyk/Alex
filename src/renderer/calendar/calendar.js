@@ -91,7 +91,7 @@
     if (t.dataset.action === 'edit-event') {
       const id = t.closest('[data-id]').dataset.id;
       const ev = state.events.find((x) => x.id === id);
-      if (ev) Editor.openEvent(ev); else Editor.showExternal(state.external.find((x) => x.id === id));
+      if (ev) Editor.openEvent(ev); else Editor.showExternal(state.external.find((x) => x.id === id), t.closest('[data-date]')?.dataset.date);
     }
   });
   document.addEventListener('keydown', (e) => {
