@@ -479,6 +479,16 @@
             </form>
           </section>
 
+          ${(s.hiddenEvents || []).length ? `<section class="box" data-tab="calendarios">
+            <div class="box-head"><h3>${icon('eye')}Eventos ocultos</h3></div>
+            <p class="muted small">Eventos de calendarios externos que has ocultado. Siguen en el calendario original; aquí puedes volver a mostrarlos.</p>
+            <ul class="cals">${(s.hiddenEvents || []).map((h, i) => `<li class="cal" data-hidden-ev="${i}">
+              <span class="cal-dot" style="background:${esc(h.color || 'var(--muted)')}"></span>
+              <span class="cal-info"><span>${esc(h.title)}</span><small>${esc(h.calendarName || '')} · ${h.date ? esc(AlexShared.dateutil.shortWhen(h.date)) : 'toda la serie'}</small></span>
+              <button class="btn ghost small" data-unhide>Mostrar</button>
+            </li>`).join('')}</ul>
+          </section>` : ''}
+
           <section class="box" data-tab="buzon">
             <div class="box-head"><h3>${icon('inbox')}Recibir de otras apps</h3></div>
             <div id="inbox-box"></div>
@@ -558,6 +568,10 @@
         li.querySelector('[data-cal-toggle]').addEventListener('change', (e) => window.alex.calendars.update(id, { enabled: e.target.checked }));
         li.querySelector('[data-cal-del]').addEventListener('click', () => window.alex.calendars.remove(id));
       });
+      root.querySelectorAll('[data-unhide]').forEach((b) => b.addEventListener('click', () => {
+        const i = +b.closest('[data-hidden-ev]').dataset.hiddenEv;
+        window.alex.setSettings({ hiddenEvents: (state.settings.hiddenEvents || []).filter((_, j) => j !== i) });
+      }));
       root.querySelectorAll('[data-expr]').forEach((b) => b.addEventListener('click', () => window.Panel.avatar.setExpression(b.dataset.expr, 2500)));
       root.querySelector('[data-action=test-alert]').addEventListener('click', () => window.alex.alerts.test());
       root.querySelector('[data-action=open-folder]').addEventListener('click', () => window.alex.openDataFolder());

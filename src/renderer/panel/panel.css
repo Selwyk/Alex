@@ -420,3 +420,17 @@ input:focus-visible + .switch { box-shadow: 0 0 0 3px var(--accent-soft); }
 /* Ajustes en pestañas */
 .settings-tabs { align-self: flex-start; max-width: 100%; margin-bottom: 12px; flex: none; }
 .settings > [hidden] { display: none; }
+
+/* subtareas */
+.chip.sub { max-width: 220px; color: var(--accent); background: var(--accent-soft); }
+.chip.sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.subtasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.subtask { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 10px; background: var(--surface-2); }
+.subtask-title { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subtask.done .subtask-title { color: var(--faint); text-decoration: line-through; }
+.subtask .check.small { width: 20px; height: 20px; flex: none; padding: 0; }
+.subtask.done .check.small { background: var(--accent); border-color: var(--accent); }
+.subtask.done .check.small svg { stroke-dashoffset: 0; }
+.subtask-add { display: flex; gap: 8px; margin-top: 6px; }
+.subtask-add input { flex: 1; }
+.subtasks-count { color: var(--faint); font-weight: 500; }

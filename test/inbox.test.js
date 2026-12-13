@@ -145,3 +145,10 @@ test('buzón local: desactivado por defecto, con token y sin duplicar', async ()
   assert.equal(box.listening, null);
   store.save(true);
 });
+
+test('subtareas: "parent" en JSON y RELATED-TO en iCal enlazan con la tarea padre', () => {
+  const j = inbox.parseBody(JSON.stringify({ type: 'task', uid: 'h', title: 'Hija', parent: 'p' }), { contentType: 'application/json' });
+  assert.equal(j.items[0].data.parentId, inbox.idFromUid('p'));
+  const i = inbox.parseBody('BEGIN:VCALENDAR\nBEGIN:VTODO\nUID:h2\nSUMMARY:Hija\nRELATED-TO:p\nEND:VTODO\nEND:VCALENDAR', { format: 'ics' });
+  assert.equal(i.items[0].data.parentId, inbox.idFromUid('p'));
+});
