@@ -116,7 +116,7 @@
     form.querySelector('.rec-count').hidden = mode === 'none' || form.rend.value !== 'count';
   }
 
-  function open({ title, body, onSave, onDelete, extraButtons = [] }) {
+  function open({ title, body, onSave, onDelete, extraButtons = [], afterOpen }) {
     const root = document.getElementById('modal-root');
     root.innerHTML = `
       <div class="modal-backdrop">
@@ -153,6 +153,7 @@
       if (form.date) form.date.addEventListener('change', upd);
       upd();
     }
+    if (afterOpen) afterOpen(form);
     setTimeout(() => { const f = form.querySelector('input[name=title]'); if (f) { f.focus(); f.select(); } }, 30);
     return form;
   }
@@ -162,9 +163,67 @@
     return { date: value.slice(0, 10), time: du.hasTime(value) ? value.slice(11, 16) : '' };
   }
 
+  /** Bloque «Subtareas» del editor de una tarea (solo tareas que no son subtarea de otra). */
+  function subtasksBlock(task) {
+    return `
+      <div class="field wide subtasks-field">
+        <label>Subtareas <span class="subtasks-count"></span></label>
+        <ul class="subtasks"></ul>
+        <div class="subtask-add"><input name="newsub" maxlength="300" placeholder="Añadir subtarea y pulsar Intro" /><button type="button" class="btn small" data-addsub>${icon('plus')}Añadir</button></div>
+        <p class="field-hint">La tarea no se podrá cerrar hasta que se cierren todas sus subtareas.</p>
+      </div>`;
+  }
+
+  function wireSubtasks(form, task) {
+    const ul = form.querySelector('.subtasks');
+    const count = form.querySelector('.subtasks-count');
+    const input = form.newsub;
+    const draw = (subs) => {
+      const done = subs.filter((s) => s.done).length;
+      count.textContent = subs.length ? `· ${done}/${subs.length}` : '';
+      ul.innerHTML = subs.map((s) => `
+        <li class="subtask ${s.done ? 'done' : ''}" data-sid="${esc(s.id)}">
+          <button type="button" class="check small" data-sub="toggle" title="${s.done ? 'Marcar como pendiente' : 'Completar'}"><svg viewBox="0 0 24 24"><path d="m6.5 12.5 3.6 3.6L17.5 8.7"/></svg></button>
+          <span class="subtask-title">${esc(s.title)}</span>
+          <button type="button" class="row-btn visible" data-sub="delete" title="Quitar subtarea">${icon('trash')}</button>
+        </li>`).join('');
+    };
+    const refresh = async () => {
+      const snap = await window.alex.getData();
+      UI.state.tasks = snap.tasks;
+      draw(UI.sortTasks(snap.tasks.filter((x) => x.parentId === task.id)).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0)));
+    };
+    const add = async () => {
+      const title = input.value.trim();
+      if (!title) return;
+      input.value = '';
+      await window.alex.tasks.create({ title, parentId: task.id, due: null, remind: false });
+      await refresh();
+      input.focus();
+    };
+    form.querySelector('[data-addsub]').addEventListener('click', add);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
+    ul.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-sub]');
+      if (!b) return;
+      const id = b.closest('[data-sid]').dataset.sid;
+      if (b.dataset.sub === 'toggle') await window.alex.tasks.toggle(id);
+      else await window.alex.tasks.remove(id);
+      await refresh();
+    });
+    refresh();
+  }
+
   function openTask(task, defaults = {}) {
     const t = task || { title: '', notes: '', due: defaults.due || null, remind: true, recurrence: null };
     const w = splitWhen(t.due);
+    // «Subtarea de…»: solo tareas sin subtareas propias; el padre es otra tarea que no sea ya subtarea
+    const hasKids = task && UI.state.tasks.some((x) => x.parentId === task.id);
+    const candidates = hasKids ? [] : UI.state.tasks.filter((x) => !x.parentId && !x.done && (!task || x.id !== task.id));
+    const parentSelect = hasKids ? '' : `
+        <div class="field wide"><label>Es subtarea de</label>
+          <select name="parentId"><option value="">— Ninguna (tarea normal) —</option>${candidates.map((x) => `<option value="${esc(x.id)}" ${x.id === t.parentId ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>
+        </div>`;
     open({
       title: task ? 'Editar tarea' : 'Nueva tarea',
       body: `
@@ -173,7 +232,10 @@
         <div class="field"><label>Hora</label><input type="time" name="time" value="${w.time}" /></div>
         <label class="toggle wide"><input type="checkbox" name="remind" ${t.remind ? 'checked' : ''}/><span class="switch"></span>Avisarme a esa hora</label>
         ${recurrenceFields(t.recurrence, w.date)}
-        <div class="field wide"><label>Notas</label><textarea name="notes" rows="3" placeholder="Opcional">${esc(t.notes || '')}</textarea></div>`,
+        <div class="field wide"><label>Notas</label><textarea name="notes" rows="3" placeholder="Opcional">${esc(t.notes || '')}</textarea></div>
+        ${parentSelect}
+        ${task && !task.parentId ? subtasksBlock(task) : ''}`,
+      afterOpen: (f) => { if (task && !task.parentId) wireSubtasks(f, task); },
       onSave: async (f) => {
         const recurrence = readRecurrence(f);
         let due = f.date.value ? (f.time.value ? `${f.date.value}T${f.time.value}` : f.date.value) : null;
@@ -183,6 +245,8 @@
           due = f.time.value ? `${du.toDateKey(first)}T${f.time.value}` : du.toDateKey(first);
         }
         const data = { title: f.title.value.trim(), notes: f.notes.value, due, remind: f.remind.checked, recurrence };
+        if (f.parentId) data.parentId = f.parentId.value || null;
+        else if (defaults.parentId) data.parentId = defaults.parentId;
         if (!data.title) return false;
         if (task) await window.alex.tasks.update(task.id, data);
         else await window.alex.tasks.create(data);
