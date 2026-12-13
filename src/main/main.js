@@ -352,7 +352,7 @@ function applySettings(patch) {
     mascot.setBounds({ x: b.x, y: b.y, width: size, height: size });
   }
   if ('launchAtLogin' in patch && app.isPackaged) {
-    app.setLoginItemSettings({ openAtLogin: !!s.launchAtLogin });
+    applyLaunchAtLogin(!!s.launchAtLogin);
   }
   if ('showStickies' in patch && stickies) stickies.reconcile();
   if ('theme' in patch || 'customThemes' in patch) sendTheme(mascot);
@@ -364,6 +364,17 @@ function applySettings(patch) {
   send(panel, 'settings:changed', s);
   send(calWin, 'settings:changed', s);
   return s;
+}
+
+// En la versión portable, process.execPath apunta a una carpeta temporal que
+// desaparece al cerrar; hay que registrar el .exe portable real.
+function applyLaunchAtLogin(enabled) {
+  const portable = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (portable) {
+    app.setLoginItemSettings({ openAtLogin: enabled, path: portable, args: [] });
+  } else {
+    app.setLoginItemSettings({ openAtLogin: enabled });
+  }
 }
 
 function sendTheme(win) {
@@ -675,6 +686,7 @@ function registerIpc() {
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   store.on('change', pushData);
+  if (app.isPackaged && store.settings.launchAtLogin) applyLaunchAtLogin(true);
   // primer arranque: modo de datos elegido en el instalador
   const installFile = dataMode.defaultInstallFile(process.execPath);
   const firstMode = dataMode.initialMode(store.settings, installFile);
