@@ -5,6 +5,10 @@
  *   { freq: 'daily'|'weekly'|'monthly'|'yearly', interval: 1, byWeekday: [1,3], count: 4, until: 'YYYY-MM-DD' }
  * byWeekday usa 0 = domingo … 6 = sábado (como Date#getDay).
  *
+ * Solo tareas: { from: 'completion' } cuenta el intervalo desde el día en que se completa la tarea
+ * (sin `from`, o con 'scheduled', se cuenta desde la fecha prevista, como siempre). En ese modo solo
+ * se usan freq e interval (más count/until); byWeekday/byMonthDay se ignoran.
+ *
  * Mensuales (opcional; sin ellas se repite el mismo número de día que la fecha de inicio):
  *   { freq: 'monthly', byMonthDay: [-1] }             → el último día de cada mes
  *   { freq: 'monthly', byWeekday: [1], bySetPos: 1 }  → el primer lunes de cada mes (-1 = el último)
@@ -121,6 +125,25 @@
     return list.length ? list[0] : null;
   }
 
+  /**
+   * Para `from: 'completion'`: la fecha de la siguiente vez = día de `now` + intervalo,
+   * conservando la hora de `due`. Devuelve null si pasa de `until`.
+   */
+  function nextFromCompletion(due, rule, now) {
+    const d = typeof due === 'string' ? du.parseLocal(due) : new Date(due);
+    const iv = Math.max(1, rule.interval || 1);
+    const base = du.startOfDay(now);
+    let day;
+    if (rule.freq === 'daily') day = du.addDays(base, iv);
+    else if (rule.freq === 'weekly') day = du.addDays(base, 7 * iv);
+    else if (rule.freq === 'monthly') day = du.addMonths(base, iv);
+    else if (rule.freq === 'yearly') day = du.addMonths(base, 12 * iv);
+    else return null;
+    const next = new Date(day.getFullYear(), day.getMonth(), day.getDate(), d.getHours(), d.getMinutes());
+    if (rule.until && next >= du.addDays(du.parseLocal(rule.until), 1)) return null;
+    return next;
+  }
+
   function joinList(items) {
     if (items.length <= 1) return items.join('');
     return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
@@ -149,6 +172,7 @@
     else if (rule.freq === 'yearly') txt = iv === 1 ? 'cada año' : `cada ${iv} años`;
     else return '';
 
+    if (rule.from === 'completion') txt += ' desde que se completa';
     if (limit) txt += describeLimit(rule);
     return txt;
   }
@@ -171,5 +195,5 @@
     return list.length ? list[0] : base;
   }
 
-  return { occurrences, nextAfter, firstFrom, describe, describeLimit, ORDINALES };
+  return { occurrences, nextAfter, nextFromCompletion, firstFrom, describe, describeLimit, ORDINALES };
 });
