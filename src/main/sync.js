@@ -137,7 +137,7 @@ class Sync {
       ? `enc:${safeStorage.encryptString(r.body.token).toString('base64')}`
       : `raw:${r.body.token}`;
     // al conectar (también al pasar de «solo este dispositivo» a sincronizar) se envía todo lo local y se recibe todo lo del servidor
-    this.setCfg({ enabled: true, serverUrl: url, fingerprint: fingerprint || r.fingerprint || '', username: r.body.username, tokenEnc, cursor: 0, lastPushAt: '', notesSynced: false, lastError: null });
+    this.setCfg({ enabled: true, serverUrl: url, fingerprint: fingerprint || r.fingerprint || '', username: r.body.username, tokenEnc, cursor: 0, lastPushAt: '', notesSynced: false, calendarsSynced: false, lastError: null });
     await this.run();
     return this.status();
   }
@@ -175,10 +175,15 @@ class Sync {
       const notesSince = this.cfg.notesSynced ? since : '';
       for (const n of this.store.data.notes) if (!notesSince || n.updatedAt > notesSince) changes.push({ kind: 'note', item: n });
 
+      // igual con los calendarios propios
+      const calSince = this.cfg.calendarsSynced ? since : '';
+      for (const c of this.store.data.calendars) if (!calSince || c.updatedAt > calSince) changes.push({ kind: 'calendar', item: c });
+
       let cursor = this.cfg.cursor || 0;
       let first = true;
       let more = true;
       let notesSynced = false;
+      let calendarsSynced = false;
       while (more) {
         const r = await request(this.cfg.serverUrl, '/api/sync', {
           method: 'POST', token, fingerprint: this.cfg.fingerprint, body: { cursor, changes: first ? changes : [] },
@@ -187,12 +192,13 @@ class Sync {
         if (r.status !== 200) throw new Error((r.body && r.body.message) || `Error ${r.status}`);
         first = false;
         if (Array.isArray(r.body.kinds) && r.body.kinds.includes('note')) notesSynced = true;
+        if (Array.isArray(r.body.kinds) && r.body.kinds.includes('calendar')) calendarsSynced = true;
         this.applying = true;
         try { this.store.applyRemote(r.body.changes || []); } finally { this.applying = false; }
         cursor = r.body.cursor;
         more = !!r.body.more;
       }
-      this.setCfg({ cursor, notesSynced, lastPushAt: startedAt, lastSyncAt: new Date().toISOString(), lastError: null });
+      this.setCfg({ cursor, notesSynced, calendarsSynced, lastPushAt: startedAt, lastSyncAt: new Date().toISOString(), lastError: null });
     } catch (err) {
       this.setCfg({ lastError: err.message, ...(err.auth ? { tokenEnc: '' } : {}) });
     } finally {

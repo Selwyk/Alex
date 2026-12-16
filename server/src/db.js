@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 
-const KINDS = new Set(['task', 'event', 'note']);
+const KINDS = new Set(['task', 'event', 'note', 'calendar']);
 
 function open(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });

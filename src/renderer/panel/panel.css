@@ -434,3 +434,9 @@ input:focus-visible + .switch { box-shadow: 0 0 0 3px var(--accent-soft); }
 .subtask-add { display: flex; gap: 8px; margin-top: 6px; }
 .subtask-add input { flex: 1; }
 .subtasks-count { color: var(--faint); font-weight: 500; }
+
+/* calendarios propios */
+.new-cal[data-new-own-cal] { grid-template-columns: 1fr auto auto; }
+.cal-info input[data-own-name] { background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 3px 6px; margin: -3px -6px; color: inherit; font: inherit; outline: none; min-width: 0; }
+.cal-info input[data-own-name]:hover, .cal-info input[data-own-name]:focus { border-color: var(--border); background: var(--surface-2); }
+.cal input[data-own-color] { width: 28px; height: 28px; border: 0; background: none; padding: 0; cursor: pointer; flex: none; }

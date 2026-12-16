@@ -6,7 +6,7 @@
  *   POST /api/logout
  *   GET  /api/me              usuario y recuento de datos
  *   POST /api/sync            { cursor, changes: [{ kind, item }] } → { cursor, changes, more, applied, kinds }
- *                             kind: task | event | note; `kinds` dice qué tipos guarda este servidor
+ *                             kind: task | event | note | calendar; `kinds` dice qué tipos guarda este servidor
  *   GET|POST|DELETE /api/inbox/token   ver, crear (o renovar) y anular el token del buzón
  *
  *   POST /api/inbox           buzón para otras apps: JSON o iCal (.ics) → crea tareas y eventos

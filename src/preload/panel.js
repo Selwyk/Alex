@@ -24,6 +24,11 @@ contextBridge.exposeInMainWorld('alex', {
     update: invoke('event:update'),
     remove: invoke('event:delete'),
   },
+  ownCalendars: {
+    create: invoke('ownCal:create'),
+    update: invoke('ownCal:update'),
+    remove: invoke('ownCal:delete'),
+  },
   notes: {
     create: invoke('note:create'),
     update: invoke('note:update'),

@@ -535,6 +535,14 @@ function registerIpc() {
   ipcMain.handle('event:create', (_e, data) => store.create('event', data));
   ipcMain.handle('event:update', (_e, id, patch) => store.update('event', id, patch));
   ipcMain.handle('event:delete', (_e, id) => store.remove('event', id));
+  ipcMain.handle('ownCal:create', (_e, data) => store.create('calendar', data));
+  ipcMain.handle('ownCal:update', (_e, id, patch) => store.update('calendar', id, patch));
+  ipcMain.handle('ownCal:delete', (_e, id) => {
+    store.remove('calendar', id);
+    const hid = store.settings.hiddenCalendars || [];
+    if (hid.includes(id)) store.setSettings({ hiddenCalendars: hid.filter((x) => x !== id) });
+    return true;
+  });
   ipcMain.handle('item:restore', (_e, kind, id) => store.restore(kind, id));
 
   // notas y post-its

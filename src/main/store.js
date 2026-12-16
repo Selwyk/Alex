@@ -47,13 +47,14 @@ const DEFAULT_SETTINGS = {
   calendarShowTasks: true, // ventana grande del calendario: mostrar en la agenda las tareas con fecha
   // buzón local para otras apps (solo en modo «solo este dispositivo»; con servidor se usa el del servidor)
   inbox: { enabled: false, scope: 'pc', port: 8765, tokenEnc: '', serverTokenEnc: '', lastReceivedAt: null },
-  sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', notesSynced: false, lastSyncAt: null, lastError: null },
+  sync: { enabled: false, serverUrl: '', fingerprint: '', username: '', tokenEnc: '', cursor: 0, lastPushAt: '', notesSynced: false, calendarsSynced: false, lastSyncAt: null, lastError: null },
 };
 
 const TASK_FIELDS = ['title', 'notes', 'due', 'remind', 'recurrence', 'done', 'doneAt', 'priority', 'notifiedFor', 'completions', 'parentId'];
-const EVENT_FIELDS = ['title', 'notes', 'location', 'start', 'end', 'allDay', 'recurrence', 'reminderMinutes', 'color', 'notified'];
+const EVENT_FIELDS = ['title', 'notes', 'location', 'start', 'end', 'allDay', 'recurrence', 'reminderMinutes', 'color', 'notified', 'calendarId'];
 const NOTE_FIELDS = ['title', 'text', 'color'];
-const FIELDS = { task: TASK_FIELDS, event: EVENT_FIELDS, note: NOTE_FIELDS };
+const CALENDAR_FIELDS = ['name', 'color'];
+const FIELDS = { task: TASK_FIELDS, event: EVENT_FIELDS, note: NOTE_FIELDS, calendar: CALENDAR_FIELDS };
 const KINDS = Object.keys(FIELDS);
 const MAX_NOTE_TEXT = 20000;
 const STICKY_FIELDS = ['open', 'onTop', 'x', 'y', 'width', 'height'];
@@ -85,6 +86,7 @@ class Store extends EventEmitter {
       tasks: Array.isArray(data.tasks) ? data.tasks : [],
       events: Array.isArray(data.events) ? data.events : [],
       notes: Array.isArray(data.notes) ? data.notes : [],
+      calendars: Array.isArray(data.calendars) ? data.calendars : [], // calendarios propios (además del de Alex, que no se guarda)
       stickies: data.stickies && typeof data.stickies === 'object' && !Array.isArray(data.stickies) ? data.stickies : {},
       settings: { ...DEFAULT_SETTINGS, ...(data.settings || {}), ai: { ...DEFAULT_SETTINGS.ai, ...((data.settings || {}).ai || {}) }, sync: { ...DEFAULT_SETTINGS.sync, ...((data.settings || {}).sync || {}) }, inbox: { ...DEFAULT_SETTINGS.inbox, ...((data.settings || {}).inbox || {}) } },
       meta: { lastSyncAt: null, ...(data.meta || {}) },
@@ -114,6 +116,7 @@ class Store extends EventEmitter {
       tasks: this.data.tasks.filter((t) => !t.deletedAt),
       events: this.data.events.filter((e) => !e.deletedAt),
       notes: this.data.notes.filter((n) => !n.deletedAt),
+      calendars: this.data.calendars.filter((c) => !c.deletedAt),
       stickies: this.data.stickies,
       settings: this.data.settings,
       deviceId: this.data.deviceId,
@@ -128,6 +131,7 @@ class Store extends EventEmitter {
     if (kind === 'task') return this.data.tasks;
     if (kind === 'event') return this.data.events;
     if (kind === 'note') return this.data.notes;
+    if (kind === 'calendar') return this.data.calendars;
     throw new Error(`Tipo desconocido: ${kind}`);
   }
 
@@ -135,6 +139,12 @@ class Store extends EventEmitter {
     const fields = FIELDS[kind] || [];
     const out = {};
     for (const f of fields) if (Object.prototype.hasOwnProperty.call(obj, f)) out[f] = obj[f];
+    if (kind === 'calendar') {
+      if (out.name != null) out.name = String(out.name).trim().slice(0, 60);
+      if (out.color != null && !/^#[0-9a-f]{6}$/i.test(out.color)) delete out.color;
+      return out;
+    }
+    if (kind === 'event' && 'calendarId' in out) out.calendarId = out.calendarId && out.calendarId !== 'own' ? String(out.calendarId) : null;
     if (out.title != null) out.title = kind === 'note' ? String(out.title).slice(0, 300) : String(out.title).trim().slice(0, 300);
     if (kind === 'note') {
       if (out.text != null) out.text = String(out.text).slice(0, MAX_NOTE_TEXT);
@@ -148,15 +158,16 @@ class Store extends EventEmitter {
     this.collection(kind); // tipo válido
     const base = {
       task: { title: '', notes: '', due: null, remind: false, recurrence: null, done: false, doneAt: null, priority: 0, completions: 0, parentId: null },
-      event: { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, reminderMinutes: this.settings.eventReminderMinutes },
+      event: { title: '', notes: '', location: '', start: null, end: null, allDay: false, recurrence: null, calendarId: null, reminderMinutes: this.settings.eventReminderMinutes },
       note: { title: '', text: '', color: notesUtil.DEFAULT_COLOR },
+      calendar: { name: 'Calendario', color: '#7cc4ff' },
     }[kind];
     const fields = this.pick(kind, data || {});
     if (kind === 'task' && fields.parentId != null) {
       if (this.validParent(fields.parentId, id)) this.reopenParent(fields.parentId); else delete fields.parentId;
     }
     const item = { id: id || crypto.randomUUID(), ...base, ...fields, createdAt: now, updatedAt: now, deletedAt: null, deviceId: this.data.deviceId };
-    if (!item.title && kind !== 'note') item.title = kind === 'task' ? 'Tarea' : 'Evento';
+    if (!item.title && kind !== 'note' && kind !== 'calendar') item.title = kind === 'task' ? 'Tarea' : 'Evento';
     this.collection(kind).push(item);
     this.changed(kind);
     return item;
@@ -185,6 +196,12 @@ class Store extends EventEmitter {
     item.deletedAt = item.updatedAt = new Date().toISOString();
     // al borrar una tarea se borran también sus subtareas
     if (kind === 'task') for (const c of this.childrenOf(id)) c.deletedAt = c.updatedAt = item.deletedAt;
+    // los eventos de un calendario que se borra pasan al calendario de Alex
+    if (kind === 'calendar') {
+      for (const e of this.data.events) {
+        if (e.calendarId === id && !e.deletedAt) { e.calendarId = null; e.updatedAt = item.deletedAt; e.deviceId = this.data.deviceId; }
+      }
+    }
     this.changed(kind);
     return true;
   }
@@ -307,7 +324,7 @@ class Store extends EventEmitter {
         // los avisos ya mostrados en este equipo no se pierden
         const keep = kind === 'task'
           ? (local.notifiedFor && local.notifiedFor === item.due ? { notifiedFor: local.notifiedFor } : {})
-          : { notified: local.notified || [] };
+          : kind === 'event' ? { notified: local.notified || [] } : {};
         Object.keys(local).forEach((k) => delete local[k]);
         Object.assign(local, item, keep);
         n += 1;

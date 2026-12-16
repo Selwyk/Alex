@@ -85,6 +85,12 @@ test('sincroniza entre dos dispositivos y gana el último cambio', () => withSer
   r = await call('POST', '/api/sync', { cursor: 0, changes: [] }, movil);
   assert.equal(r.body.changes.find((c) => c.kind === 'note').item.text, 'Pintar el salón');
 
+  // calendarios propios
+  const cal = { id: 'c1', name: 'Trabajo', color: '#ffb454', updatedAt: '2026-12-03T12:30:00.000Z', deletedAt: null, deviceId: 'pc' };
+  r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'calendar', item: cal }] }, pc);
+  assert.equal(r.body.applied, 1);
+  assert.ok(r.body.kinds.includes('calendar'));
+
   // las tareas periódicas viajan con su regla tal cual
   const periodic = { id: 't2', title: 'Revisar gastos', due: '2026-12-31', recurrence: { freq: 'monthly', interval: 1, byMonthDay: [-1] }, completions: 2, updatedAt: '2026-12-04T10:00:00.000Z', deletedAt: null, deviceId: 'pc' };
   r = await call('POST', '/api/sync', { cursor: 0, changes: [{ kind: 'task', item: periodic }] }, pc);
