@@ -65,6 +65,7 @@
           <button class="pill" data-new="task">${icon('plus')}Nueva tarea</button>
           <button class="pill" data-new="event">${icon('calendar')}Nuevo evento</button>
           <button class="pill" data-new="sticky">${icon('sticky')}Nuevo post-it</button>
+          <button class="pill" data-new="minipanel">${icon('calendar')}${state.settings.showMiniPanel ? 'Ocultar mini panel' : 'Mostrar mini panel'}</button>
           <button class="pill" data-try="recuérdame mañana a las 9 llamar al dentista">${icon('sparkle')}Prueba una orden</button>
         </div>
 

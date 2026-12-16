@@ -420,6 +420,7 @@
             </label>
             ${toggle('closeOnBlur', 'Cerrar al hacer clic fuera', 'También puedes fijar el panel con la chincheta')}
             ${toggle('showMascot', 'Mostrar mascota')}
+            ${toggle('showMiniPanel', 'Mini panel de hoy', 'Tareas y eventos de hoy en una ventanita siempre encima; el botón la abre y la cierra')}
             <label class="setting">
               <span class="setting-text"><span>Tamaño</span></span>
               <select data-setting-num="mascotScale">

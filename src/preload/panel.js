@@ -68,6 +68,11 @@ contextBridge.exposeInMainWorld('alex', {
     onStatus: on('inbox:status'),
   },
   openCalendarWindow: invoke('calendar-window:open'),
+  mini: {
+    expand: invoke('mini:expand'),
+    height: invoke('mini:height'),
+    openAlex: invoke('mini:open-alex'),
+  },
   copy: invoke('app:copy'),
   ai: {
     status: invoke('ai:status'),

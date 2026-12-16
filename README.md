@@ -33,6 +33,11 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
     post-it tiene su color y su «siempre encima» (botón de la chincheta o menú `···`). Alex recuerda dónde estaba cada uno
     y los vuelve a poner al arrancar. Desde la bandeja se pueden ocultar o mostrar todos de golpe.
     También por orden: «nota: código del portal 4417» o «post-it: llamar a Marta».
+- **Mini panel de hoy**: una ventanita siempre encima con las tareas y los eventos del día, que sale sola al arrancar Alex.
+  Compacta (mascota, nº de tareas, nº de eventos y la hora del próximo) o extendida con el botón de la derecha (agenda,
+  tareas con casilla para completarlas y una caja para añadir una tarea de hoy). Se mueve arrastrando la cabecera y Alex
+  recuerda dónde la dejaste y si estaba extendida. Se muestra u oculta desde Inicio (botón «Mini panel»), Ajustes ›
+  Apariencia › Mascota o la bandeja. Capturas: [compacto](docs/img/mini-panel-compacto.png) y [extendido](docs/img/mini-panel-extendido.png).
 - **Órdenes en lenguaje natural** en español, sin servicios externos: fechas («mañana», «pasado mañana», «el próximo lunes», «el 15 de diciembre», «dentro de 20 minutos»), horas («a las nueve y media de la tarde», «de 10 a 11:30»), repeticiones («todos los días», «cada martes y jueves», «de lunes a viernes», «todos los días laborables», «todas las mañanas», «los lunes cada dos semanas», «el último día de cada mes», «el primer lunes de cada mes», «tarea diaria: …», «durante cuatro semanas», «3 veces», «hasta el 31 de enero»). Mientras escribes ves cómo lo ha entendido, y siempre puedes **deshacer**.
 - **Avisos**: notificación de Windows, alarma sonora y la mascota en modo aviso. Se pueden marcar como hechos, posponer 10 minutos o descartar.
 - **Ajustes** en pestañas (Apariencia, General, Inteligencia, Calendarios, Otras apps y Datos).
@@ -139,6 +144,7 @@ src/
     panel/     aplicación (vistas de Inicio, Tareas, Calendario, Notas y Ajustes)
     calendar/  ventana grande del calendario
     sticky/    post-its del escritorio
+    mini/      mini panel de hoy (siempre encima)
     common/    cara de Alex y sus expresiones, temas, iconos
   shared/      intérprete de órdenes, repeticiones, fechas e iCal (con pruebas en test/)
 server/        servidor Docker para el HomeLab (API + SQLite, contraseña + TOTP)
