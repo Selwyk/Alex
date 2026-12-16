@@ -18,8 +18,8 @@
     if (showTasks) {
       const f = state.calSelected;
       const t = du.toDateKey(to);
-      state.tasks.filter((x) => x.due && x.due.slice(0, 10) >= f && x.due.slice(0, 10) < t).forEach((x) => {
-        day(x.due.slice(0, 10)).push({ at: x.done ? '99:99' : x.due.length > 10 ? x.due.slice(11, 16) : '00:00', html: UI.taskRow(x, { compact: true }) });
+      state.tasks.filter((x) => x.due && !x.done && x.due.slice(0, 10) >= f && x.due.slice(0, 10) < t).forEach((x) => {
+        day(x.due.slice(0, 10)).push({ at: x.due.length > 10 ? x.due.slice(11, 16) : '00:00', html: UI.taskRow(x, { compact: true }) });
       });
     }
     const keys = Object.keys(days).sort();
