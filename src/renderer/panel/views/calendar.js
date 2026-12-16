@@ -18,8 +18,8 @@
     if (showTasks) {
       const f = state.calSelected;
       const t = du.toDateKey(to);
-      state.tasks.filter((x) => x.due && !x.done && x.due.slice(0, 10) >= f && x.due.slice(0, 10) < t).forEach((x) => {
-        day(x.due.slice(0, 10)).push({ at: x.due.length > 10 ? x.due.slice(11, 16) : '00:00', html: UI.taskRow(x, { compact: true }) });
+      state.tasks.filter((x) => x.due && x.due.slice(0, 10) >= f && x.due.slice(0, 10) < t).forEach((x) => {
+        day(x.due.slice(0, 10)).push({ at: x.done ? '99:99' : x.due.length > 10 ? x.due.slice(11, 16) : '00:00', html: UI.taskRow(x, { compact: true }) });
       });
     }
     const keys = Object.keys(days).sort();
@@ -87,7 +87,7 @@
         dayPanel = agenda(sel, now, showTasks);
       } else {
         const dayEvents = UI.eventsOnDay(sel).filter(UI.calendarVisible);
-        const dayTasks = UI.tasksOnDay(sel);
+        const dayTasks = UI.tasksOnDay(sel).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0));
         dayPanel = `
           <div class="day-title">${esc(du.formatDay(sel, now).replace(/^el /, '').replace(/^./, (c) => c.toUpperCase()))}</div>
           <div class="day-sub">${sel.getDate()} de ${du.MESES[sel.getMonth()]}</div>
