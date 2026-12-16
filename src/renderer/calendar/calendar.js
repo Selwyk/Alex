@@ -13,8 +13,12 @@
   function renderSide() {
     const st = state.calendarStatus || {};
     const ext = state.settings.externalCalendars || [];
-    const countOf = (id) => (id === 'own' ? state.events.length : state.external.filter((e) => e.calendarId === id).length);
+    const mine = (state.ownCalendars || []).map((c) => c.id);
+    const countOf = (id) => (id === 'own' ? state.events.filter((e) => !e.calendarId || !mine.includes(e.calendarId)).length
+      : mine.includes(id) ? state.events.filter((e) => e.calendarId === id).length
+        : state.external.filter((e) => e.calendarId === id).length);
     const rows = [{ id: 'own', name: 'Calendario de Alex', color: 'var(--accent)', sub: `${countOf('own')} eventos`, enabled: true }]
+      .concat((state.ownCalendars || []).map((c) => ({ id: c.id, name: c.name, color: c.color, sub: `${countOf(c.id)} eventos`, enabled: true })))
       .concat(ext.map((c) => {
         const s = st[c.id] || {};
         let sub = c.enabled ? `${countOf(c.id)} eventos · solo lectura` : 'Desactivado en Ajustes';
@@ -107,6 +111,7 @@
   function applySnap(snap) {
     state.tasks = snap.tasks;
     state.events = snap.events;
+    state.ownCalendars = snap.calendars || [];
     state.external = snap.external || [];
     state.calendarStatus = snap.calendarStatus || {};
   }

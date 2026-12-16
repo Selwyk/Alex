@@ -149,3 +149,21 @@ test('subtareas: crear una hija reabre al padre hecho; llegan por el buzón', ()
   const madre = s.data.tasks.find((x) => x.title === 'Madre');
   assert.equal(s.data.tasks.find((x) => x.title === 'Hija').parentId, madre.id);
 });
+
+test('calendarios propios: eventos asignados; al borrar uno sus eventos vuelven al de Alex', () => {
+  const s = tmpStore();
+  const c = s.create('calendar', { name: '  Trabajo ', color: '#ffb454' });
+  assert.equal(c.name, 'Trabajo');
+  assert.equal(s.create('calendar', { name: 'X', color: 'rojo' }).color, '#7cc4ff', 'color no válido: se usa el de por defecto');
+  const e = s.create('event', { title: 'Reunión', start: '2026-12-17T10:00', calendarId: c.id });
+  const libre = s.create('event', { title: 'Cena', start: '2026-12-17T21:00', calendarId: 'own' });
+  assert.equal(e.calendarId, c.id);
+  assert.equal(libre.calendarId, null);
+  assert.equal(s.snapshot().calendars.length, 2);
+  s.remove('calendar', c.id);
+  assert.equal(s.snapshot().calendars.length, 1);
+  assert.equal(s.data.events.find((x) => x.id === e.id).calendarId, null);
+  // los cambios remotos de calendarios se aplican
+  s.applyRemote([{ kind: 'calendar', item: { id: 'r1', name: 'Familia', color: '#112233', updatedAt: '2030-01-01T00:00:00.000Z', deletedAt: null } }]);
+  assert.ok(s.snapshot().calendars.some((x) => x.name === 'Familia'));
+});

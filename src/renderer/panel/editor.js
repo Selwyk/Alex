@@ -278,7 +278,7 @@
   }
 
   function openEvent(ev, defaults = {}) {
-    const e = ev || { title: '', start: defaults.start || null, end: null, allDay: false, recurrence: null, location: '', notes: '', reminderMinutes: UI.state.settings.eventReminderMinutes };
+    const e = ev || { title: '', start: defaults.start || null, end: null, allDay: false, recurrence: null, location: '', notes: '', calendarId: defaults.calendarId || null, reminderMinutes: UI.state.settings.eventReminderMinutes };
     const s = splitWhen(e.start);
     const en = splitWhen(e.end);
     const defTime = s.time || '10:00';
@@ -291,6 +291,11 @@
         <div class="field timed"><label>Empieza</label><input type="time" name="start" value="${defTime}" /></div>
         <div class="field timed"><label>Termina</label><input type="time" name="end" value="${en.time || ''}" /></div>
         ${recurrenceFields(e.recurrence, s.date)}
+        ${(UI.state.ownCalendars || []).length ? `<div class="field"><label>Calendario</label>
+          <select name="calendarId">
+            <option value="">Calendario de Alex</option>
+            ${UI.state.ownCalendars.map((c) => `<option value="${esc(c.id)}" ${e.calendarId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          </select></div>` : ''}
         <div class="field"><label>Lugar</label><input name="location" value="${esc(e.location || '')}" placeholder="Opcional" /></div>
         <div class="field"><label>Aviso</label>
           <select name="reminder">
@@ -310,6 +315,7 @@
         }
         const rem = parseInt(f.reminder.value, 10);
         const data = { title: f.title.value.trim(), start, end, allDay, recurrence: readRecurrence(f), location: f.location.value.trim(), notes: f.notes.value, reminderMinutes: rem < 0 ? null : rem };
+        if (f.calendarId) data.calendarId = f.calendarId.value || null;
         if (!data.title) return false;
         if (ev) await window.alex.events.update(ev.id, data);
         else await window.alex.events.create(data);

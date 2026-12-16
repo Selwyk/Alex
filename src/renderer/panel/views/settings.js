@@ -459,6 +459,21 @@
           </section>
 
           <section class="box" data-tab="calendarios">
+            <div class="box-head"><h3>${icon('calendar')}Mis calendarios</h3></div>
+            <p class="muted small">Crea todos los calendarios que quieras (trabajo, familia, cumpleaños…) y elige en cada evento a cuál pertenece. «Calendario de Alex» es el de siempre y no se puede borrar. Al borrar uno, sus eventos pasan a ese.</p>
+            <ul class="cals">${(state.ownCalendars || []).map((c) => `<li class="cal" data-own-cal="${esc(c.id)}">
+                <input type="color" data-own-color value="${esc(c.color)}" title="Color" />
+                <span class="cal-info"><input data-own-name value="${esc(c.name)}" maxlength="60" aria-label="Nombre del calendario" /><small>${state.events.filter((e) => e.calendarId === c.id).length} eventos</small></span>
+                <button class="row-btn visible" data-own-del title="Borrar">${icon('trash')}</button>
+              </li>`).join('')}</ul>
+            <form class="new-cal" data-new-own-cal autocomplete="off">
+              <input name="name" placeholder="Nombre (p. ej. Trabajo)" maxlength="60" required />
+              <input type="color" name="color" value="#ffb454" title="Color" />
+              <button class="btn small" type="submit">${icon('plus')}Crear</button>
+            </form>
+          </section>
+
+          <section class="box" data-tab="calendarios">
             <div class="box-head"><h3>${icon('calendar')}Calendarios externos</h3><button class="link" data-cal-refresh>Actualizar</button></div>
             <p class="muted small">Añade calendarios de Google, Outlook, festivos… con su enlace iCal (.ics). Se ven en el Calendario y en Inicio, pero Alex nunca los modifica.</p>
             <ul class="cals">${(s.externalCalendars || []).map((c) => {
@@ -561,6 +576,24 @@
         } catch (err) {
           UI.toast(esc(String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')), { kind: 'info' });
         }
+      });
+      root.querySelector('[data-new-own-cal]').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const name = f.name.value.trim();
+        if (!name) return;
+        await window.alex.ownCalendars.create({ name, color: f.color.value });
+        UI.toast(`Calendario «${esc(name)}» creado`);
+      });
+      root.querySelectorAll('[data-own-cal]').forEach((li) => {
+        const id = li.dataset.ownCal;
+        li.querySelector('[data-own-name]').addEventListener('change', (e) => { if (e.target.value.trim()) window.alex.ownCalendars.update(id, { name: e.target.value }); });
+        li.querySelector('[data-own-color]').addEventListener('change', (e) => window.alex.ownCalendars.update(id, { color: e.target.value }));
+        li.querySelector('[data-own-del]').addEventListener('click', async () => {
+          const c = state.ownCalendars.find((x) => x.id === id);
+          await window.alex.ownCalendars.remove(id);
+          UI.toast(`Calendario «${esc(c ? c.name : '')}» borrado`, { action: 'Deshacer', onAction: () => window.alex.restore('calendar', id), kind: 'info' });
+        });
       });
       root.querySelector('[data-cal-refresh]').addEventListener('click', () => window.alex.calendars.refresh());
       root.querySelectorAll('[data-cal]').forEach((li) => {

@@ -389,6 +389,7 @@
     state.tasks = snap.tasks;
     state.events = snap.events;
     state.notes = snap.notes || [];
+    state.ownCalendars = snap.calendars || [];
     state.stickies = snap.stickies || {};
     state.external = snap.external || [];
     state.calendarStatus = snap.calendarStatus || {};
@@ -415,6 +416,7 @@
     state.tasks = snap.tasks;
     state.events = snap.events;
     state.notes = snap.notes || [];
+    state.ownCalendars = snap.calendars || [];
     state.stickies = snap.stickies || {};
     state.external = snap.external || [];
     state.calendarStatus = snap.calendarStatus || {};

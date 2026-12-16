@@ -8,6 +8,7 @@
   const state = {
     tasks: [],
     events: [],
+    ownCalendars: [], // calendarios propios además del de Alex: [{ id, name, color }]
     external: [], // eventos de calendarios externos (solo lectura)
     calendarStatus: {},
     settings: {},
@@ -61,8 +62,13 @@
   function eventOccurrences(from, to) {
     const out = [];
     const hiddenEv = state.settings.hiddenEvents || [];
-    for (const e of state.events.concat(state.external || [])) {
-      if (!e.start) continue;
+    const own = {};
+    (state.ownCalendars || []).forEach((c) => { own[c.id] = c; });
+    for (const e0 of state.events.concat(state.external || [])) {
+      if (!e0.start) continue;
+      // los eventos de un calendario propio se pintan con el color y el nombre de su calendario
+      const oc = e0.calendarId && own[e0.calendarId];
+      const e = oc ? { ...e0, color: oc.color, calendarName: oc.name } : e0;
       const hid = e.readOnly ? hiddenEv.filter((h) => h.id === e.id) : [];
       if (hid.some((h) => !h.date)) continue; // oculto entero
       const startD = du.parseLocal(e.start);
@@ -137,7 +143,7 @@
         <span class="event-bar" ${e.color ? `style="background:${esc(e.color)}"` : ''}></span>
         <div class="event-body">
           <div class="event-title">${esc(e.title)}${e.recurrence ? ` <span class="mini">${icon('repeat')}</span>` : ''}</div>
-          <div class="event-meta">${e.readOnly ? `<span class="cal-name" style="color:${esc(e.color)}">${esc(e.calendarName)}</span> · ` : ''}${showDay ? `${esc(du.shortWhen(du.toDateKey(o.start), now))} · ` : ''}${esc(time)}${e.location ? ` · ${esc(e.location)}` : ''}${live ? ' · <b>ahora</b>' : ''}</div>
+          <div class="event-meta">${e.readOnly ? `<span class="cal-name" style="color:${esc(e.color)}">${esc(e.calendarName)}</span> · ` : e.calendarId && e.calendarName ? `<span class="cal-name" style="color:${esc(e.color)}">${esc(e.calendarName)}</span> · ` : ''}${showDay ? `${esc(du.shortWhen(du.toDateKey(o.start), now))} · ` : ''}${esc(time)}${e.location ? ` · ${esc(e.location)}` : ''}${live ? ' · <b>ahora</b>' : ''}</div>
         </div>
       </li>`;
   }
