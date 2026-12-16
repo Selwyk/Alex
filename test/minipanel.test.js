@@ -47,3 +47,13 @@ test('colocación: arriba a la derecha por defecto, dentro de la pantalla y subi
   const out = mp.place({ x: 5000, y: -50 }, mp.COMPACT, wa);
   assert.ok(out.x <= wa.width - 80 && out.y === 0, 'siempre queda a mano para arrastrarlo');
 });
+
+test('tema del mini panel: oscuro por defecto aunque Alex sea claro', () => {
+  const claro = { id: 'claro', base: 'light' };
+  const oceano = { id: 'oceano', base: 'dark' };
+  assert.equal(mp.themeFor('oscuro', claro), 'lima');
+  assert.equal(mp.themeFor('oscuro', oceano), 'oceano', 'si Alex ya es oscuro, conserva su tema');
+  assert.equal(mp.themeFor('claro', oceano), 'claro');
+  assert.equal(mp.themeFor('claro', claro), 'claro');
+  assert.equal(mp.themeFor('igual', claro), 'claro');
+});

@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small', llmProvider: 'local', cloudModels: {} },
   dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
   showMiniPanel: true, // mini panel de hoy (tareas y eventos del día, siempre encima): sale al arrancar Alex
+  miniPanelTheme: 'oscuro', // 'oscuro' | 'claro' | 'igual' (que Alex): el mini panel tiene su propio tema
   miniPanelExpanded: false, // compacto (una píldora) o extendido (la lista)
   miniPanelPosition: null, // { x, y } de este equipo
   showStickies: true, // post-its en el escritorio (se pueden ocultar todos de golpe)

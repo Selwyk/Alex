@@ -422,6 +422,12 @@
             ${toggle('showMascot', 'Mostrar mascota')}
             ${toggle('showMiniPanel', 'Mini panel de hoy', 'Tareas y eventos de hoy en una ventanita siempre encima; el botón la abre y la cierra')}
             <label class="setting">
+              <span class="setting-text"><span>Tema del mini panel</span><small>Puede ser distinto del de Alex</small></span>
+              <select data-setting-text="miniPanelTheme">
+                ${[['oscuro', 'Oscuro'], ['claro', 'Claro'], ['igual', 'El mismo que Alex']].map(([v, l]) => `<option value="${v}" ${(s.miniPanelTheme || 'oscuro') === v ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </label>
+            <label class="setting">
               <span class="setting-text"><span>Tamaño</span></span>
               <select data-setting-num="mascotScale">
                 ${[[0.75, 'Pequeña'], [1, 'Normal'], [1.3, 'Grande']].map(([v, l]) => `<option value="${v}" ${+s.mascotScale === v ? 'selected' : ''}>${l}</option>`).join('')}

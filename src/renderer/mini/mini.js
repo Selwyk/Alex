@@ -127,7 +127,8 @@
   function applySettings(s) {
     const was = !!state.settings.miniPanelExpanded;
     state.settings = s;
-    AlexThemes.apply(s.theme, s.customThemes);
+    const alex = AlexThemes.find(s.theme, s.customThemes);
+    AlexThemes.apply(mp.themeFor(s.miniPanelTheme || 'oscuro', alex), s.customThemes);
     if (was !== !!s.miniPanelExpanded) lastHeight = 0;
   }
   function applySnap(snap) {
