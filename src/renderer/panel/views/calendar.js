@@ -87,7 +87,7 @@
         dayPanel = agenda(sel, now, showTasks);
       } else {
         const dayEvents = UI.eventsOnDay(sel).filter(UI.calendarVisible);
-        const dayTasks = UI.tasksOnDay(sel);
+        const dayTasks = UI.tasksOnDay(sel).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0));
         dayPanel = `
           <div class="day-title">${esc(du.formatDay(sel, now).replace(/^el /, '').replace(/^./, (c) => c.toUpperCase()))}</div>
           <div class="day-sub">${sel.getDate()} de ${du.MESES[sel.getMonth()]}</div>
