@@ -40,6 +40,9 @@ const DEFAULT_SETTINGS = {
   // llmProvider: 'local' | 'openai' | 'anthropic' (estos dos, de pago con clave API; las claves no se guardan aquí)
   ai: { llmEnabled: false, llmMode: 'auto', llmModel: 'equilibrado', sttModel: 'small', llmProvider: 'local', cloudModels: {} },
   dataMode: null, // 'local' (solo este dispositivo) | 'sync' (con el servidor); se decide en la instalación o al primer arranque
+  showMiniPanel: true, // mini panel de hoy (tareas y eventos del día, siempre encima): sale al arrancar Alex
+  miniPanelExpanded: false, // compacto (una píldora) o extendido (la lista)
+  miniPanelPosition: null, // { x, y } de este equipo
   showStickies: true, // post-its en el escritorio (se pueden ocultar todos de golpe)
   externalCalendars: [], // [{ id, name, url, color, enabled }] suscripciones iCal de solo lectura
   hiddenCalendars: [], // calendarios ocultos en la vista de calendario: 'own' (el de Alex) o el id de cada externo

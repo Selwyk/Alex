@@ -17,6 +17,7 @@ const { Alerts } = require('./alerts');
 const { Sync } = require('./sync');
 const { Inbox } = require('./inbox');
 const { Stickies } = require('./stickies');
+const { MiniPanel } = require('./minipanel');
 const dataMode = require('./datamode');
 const { AiManager } = require('./ai/manager');
 const { PROVIDERS: cloudProviders } = require('./ai/cloud');
@@ -51,6 +52,7 @@ let sync;
 let inbox;
 let ai;
 let stickies;
+let miniPanel;
 let mascot = null;
 let panel = null;
 let tray = null;
@@ -318,6 +320,7 @@ function buildTrayMenu() {
     { label: 'Siempre encima', type: 'checkbox', checked: !!store.settings.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Mostrar mascota', type: 'checkbox', checked: !!store.settings.showMascot, click: (i) => applySettings({ showMascot: i.checked }) },
     { label: 'Mostrar notas en el escritorio', type: 'checkbox', checked: store.settings.showStickies !== false, click: (i) => applySettings({ showStickies: i.checked }) },
+    { label: 'Mostrar el mini panel de hoy', type: 'checkbox', checked: !!store.settings.showMiniPanel, click: (i) => applySettings({ showMiniPanel: i.checked }) },
     { label: 'Nueva nota en el escritorio', click: () => stickies.createNote(null) },
     { label: 'Abrir al pasar el cursor', type: 'checkbox', checked: !!store.settings.openOnHover, click: (i) => applySettings({ openOnHover: i.checked }) },
     { label: 'Volver a colocar la mascota arriba', click: () => { const p = defaultMascotPosition(); moveMascot(p.x, p.y); applySettings({ mascotPosition: p, showMascot: true }); } },
@@ -355,6 +358,8 @@ function applySettings(patch) {
     applyLaunchAtLogin(!!s.launchAtLogin);
   }
   if ('showStickies' in patch && stickies) stickies.reconcile();
+  if ('showMiniPanel' in patch && miniPanel) miniPanel.reconcile();
+  if ('miniPanelExpanded' in patch && miniPanel) miniPanel.resize();
   if ('theme' in patch || 'customThemes' in patch) sendTheme(mascot);
   if (patch.ai && ai) {
     if ('llmModel' in patch.ai) ai.modelChanged('llm');
@@ -363,6 +368,7 @@ function applySettings(patch) {
   if (tray) tray.setContextMenu(buildTrayMenu());
   send(panel, 'settings:changed', s);
   send(calWin, 'settings:changed', s);
+  if (miniPanel) miniPanel.push('settings:changed', s);
   return s;
 }
 
@@ -456,9 +462,17 @@ function snapshot() {
   return { ...store.snapshot(), external: calendars ? calendars.events() : [], calendarStatus: calendars ? calendars.status() : {} };
 }
 
+/** Tras cambiar el mini panel por su cuenta (extender, cerrar con Alt+F4): avisa al panel y a la bandeja. */
+function applyMiniSettings() {
+  if (tray) tray.setContextMenu(buildTrayMenu());
+  send(panel, 'settings:changed', store.settings);
+  send(calWin, 'settings:changed', store.settings);
+}
+
 function pushData() {
   send(panel, 'data:changed', snapshot());
   send(calWin, 'data:changed', snapshot());
+  if (miniPanel) miniPanel.push('data:changed', snapshot());
 }
 
 function registerIpc() {
@@ -619,6 +633,9 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle('mini:expand', (_e, on) => { miniPanel.setExpanded(!!on); applyMiniSettings(); return true; });
+  ipcMain.handle('mini:height', (_e, h) => { miniPanel.setContentHeight(+h); return true; });
+  ipcMain.handle('mini:open-alex', () => { openPanel(); return true; });
   ipcMain.handle('calendar-window:open', () => { openCalendarWindow(); return true; });
   ipcMain.handle('settings:get', () => store.settings);
   ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
@@ -721,12 +738,14 @@ app.whenReady().then(() => {
   stickies = new Stickies(store, { root: ROOT, iconPath: iconPath() || undefined, onOpenInAlex: openNoteInAlex });
   store.on('change', () => stickies.reconcile());
   store.on('sticky', () => pushData());
+  miniPanel = new MiniPanel(store, { root: ROOT, iconPath: iconPath() || undefined, onSettingsChanged: applyMiniSettings });
 
   registerIpc();
   createMascot();
   createPanel();
   createTray();
   startCursorLoop();
+  miniPanel.reconcile();
   stickies.reconcile(); // vuelven los post-its que estaban en el escritorio
 
   checkReminders();
@@ -758,6 +777,7 @@ app.on('before-quit', () => {
   if (ai) ai.stopAll();
   if (inbox) inbox.stop();
   if (stickies) stickies.closeAll();
+  if (miniPanel) miniPanel.close();
   if (store) store.save(true);
 });
 

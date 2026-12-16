@@ -83,6 +83,10 @@
     if (t.dataset.new === 'task') return Editor.openTask(null);
     if (t.dataset.new === 'event') return Editor.openEvent(null, t.dataset.date ? { start: `${t.dataset.date}T10:00` } : {});
     if (t.dataset.new === 'note') return Editor.openNote(null);
+    if (t.dataset.new === 'minipanel') {
+      await window.alex.setSettings({ showMiniPanel: !state.settings.showMiniPanel });
+      return;
+    }
     if (t.dataset.new === 'sticky') {
       await window.alex.notes.create({}, { sticky: true });
       avatar.setExpression('happy', 1200);
