@@ -105,8 +105,13 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
-    if (b.dataset.act === 'expand') window.alex.mini.expand(true);
-    if (b.dataset.act === 'collapse') window.alex.mini.expand(false);
+    if (b.dataset.act === 'expand' || b.dataset.act === 'collapse') {
+      // se cambia aquí al momento y se avisa al programa principal, que ajusta la ventana
+      const on = b.dataset.act === 'expand';
+      applySettings({ ...state.settings, miniPanelExpanded: on });
+      render();
+      window.alex.mini.expand(on);
+    }
     if (b.dataset.act === 'toggle') window.alex.tasks.toggle(b.closest('[data-id]').dataset.id);
   });
   document.addEventListener('keydown', (e) => {
@@ -122,7 +127,8 @@
   function applySettings(s) {
     const was = !!state.settings.miniPanelExpanded;
     state.settings = s;
-    AlexThemes.apply(s.theme, s.customThemes);
+    const alex = AlexThemes.find(s.theme, s.customThemes);
+    AlexThemes.apply(mp.themeFor(s.miniPanelTheme || 'oscuro', alex), s.customThemes);
     if (was !== !!s.miniPanelExpanded) lastHeight = 0;
   }
   function applySnap(snap) {

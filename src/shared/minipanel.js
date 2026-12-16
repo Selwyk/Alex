@@ -57,5 +57,17 @@
     return { x: Math.round(x), y: Math.round(y), width: size.width, height: size.height };
   }
 
-  return { COMPACT, EXTENDED_W, MIN_EXT_H, MAX_EXT_H, summarize, sizeFor, place };
+  /**
+   * Tema del mini panel: 'oscuro' (por defecto), 'claro' o 'igual' (el mismo que Alex).
+   * Con oscuro/claro se respeta el tema de Alex si ya es de ese tipo; si no, se usa Lima o Claro.
+   * @param {string} mode  @param {{ id: string, base: 'dark'|'light' }} alex  tema de Alex ya resuelto
+   */
+  function themeFor(mode, alex) {
+    if (mode === 'igual') return alex.id;
+    const want = mode === 'claro' ? 'light' : 'dark';
+    if (alex.base === want) return alex.id;
+    return want === 'light' ? 'claro' : 'lima';
+  }
+
+  return { themeFor, COMPACT, EXTENDED_W, MIN_EXT_H, MAX_EXT_H, summarize, sizeFor, place };
 });
