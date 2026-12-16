@@ -467,6 +467,7 @@ function applyMiniSettings() {
   if (tray) tray.setContextMenu(buildTrayMenu());
   send(panel, 'settings:changed', store.settings);
   send(calWin, 'settings:changed', store.settings);
+  if (miniPanel) miniPanel.push('settings:changed', store.settings); // sin esto la ventana cambia de tamaño pero su contenido no
 }
 
 function pushData() {
