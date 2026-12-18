@@ -12,7 +12,7 @@ Desde ahí apuntas tareas y citas escribiéndole en español, como a una persona
 
 ![Inicio](docs/img/inicio.png)
 
-## Qué hace (versión 0.4)
+## Qué hace (versión 0.5)
 
 - **Mascota** pequeña y arrastrable a cualquier parte de la pantalla (recuerda su sitio).
   - Opción de estar **siempre encima** de las demás ventanas.

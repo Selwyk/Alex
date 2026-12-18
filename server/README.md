@@ -27,7 +27,7 @@ autenticación ("introducir clave manualmente"). Guarda bien esa clave.
 ## Instalar con Dockge (imagen publicada)
 
 No hace falta clonar el repositorio ni construir nada: la imagen `ghcr.io/selwyk/alex-server` se publica sola desde
-GitHub Actions (`latest` es la última de `main`; cada release añade su versión, p. ej. `0.4.2`). Sirve para `amd64` y `arm64`.
+GitHub Actions (`latest` es la última de `main`; cada release añade su versión, p. ej. `0.5.0`). Sirve para `amd64` y `arm64`.
 
 1. En Dockge: **+ Compose**, nombre de la pila `alex-server` y pega [`docker-compose.dockge.yml`](docker-compose.dockge.yml).
 2. Cambia `ALEX_HOSTNAMES` por la IP o nombre del HomeLab (van en el certificado HTTPS) y pulsa **Deploy**.
