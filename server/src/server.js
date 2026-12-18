@@ -3,6 +3,8 @@
  *
  *   GET  /api/health          estado (sin sesión)
  *   POST /api/login           { username, password, code, device } → { token }
+ *   POST /api/setup/start     { username, password } → { setupId, secret, uri }   solo si no hay ningún usuario
+ *   POST /api/setup/finish    { setupId, code, device } → { token }              crea el primer usuario y abre sesión
  *   POST /api/logout
  *   GET  /api/me              usuario y recuento de datos
  *   POST /api/sync            { cursor, changes: [{ kind, item }] } → { cursor, changes, more, applied, kinds }
@@ -97,6 +99,16 @@ function createApp(db) {
         return send(res, 200, r);
       }
 
+      if (route === 'POST /api/setup/start' || route === 'POST /api/setup/finish') {
+        const body = await readJson(req);
+        let r;
+        try {
+          r = route.endsWith('start') ? auth.beginSetup(body, ip) : auth.finishSetup({ ...body, device: body.device }, ip);
+        } catch (err) { return send(res, 400, { error: 'invalid', message: err.message }); }
+        if (r.error) return send(res, { closed: 409, locked: 429, expired: 410, invalid: 401 }[r.error] || 400, r);
+        return send(res, 200, r);
+      }
+
       if (route === 'POST /api/inbox') return await receive(req, res, url, ip);
       if (route === 'POST /api/inbox/ics') return await receive(req, res, url, ip, 'ics');
 
@@ -147,7 +159,7 @@ function start() {
   server.listen(config.port, config.host, () => {
     console.log(`Alex server ${pkg.version} escuchando en ${config.tls ? 'https' : 'http'}://${config.host}:${config.port}`);
     if (fingerprint) console.log(`Huella del certificado (compruébala en la app al conectar):\n  ${fingerprint}`);
-    if (db.q.userCount.get().n === 0) console.log('Aún no hay usuarios. Crea uno con:\n  docker exec -it -u node alex-server node src/cli.js create-user <usuario>');
+    if (db.q.userCount.get().n === 0) console.log('Aún no hay usuarios. Crea el primero desde la app (Ajustes › Tus datos) o con:\n  docker exec -it -u node alex-server node src/cli.js create-user <usuario>');
   });
   const stop = () => server.close(() => { db.close(); process.exit(0); });
   process.on('SIGTERM', stop);

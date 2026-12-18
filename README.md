@@ -70,7 +70,8 @@ Al instalar eliges dónde quieres tus datos:
 - **Sincronizar con mi servidor**: tus datos se sincronizan con **tu propio servidor en el HomeLab** (carpeta
   [`server/`](server/README.md)), un contenedor Docker con SQLite, HTTPS y acceso con contraseña + segundo factor (TOTP).
   Al abrir Alex por primera vez te lleva a Ajustes para conectarlo. Se instala con Dockge/Docker Compose usando la imagen
-  publicada `ghcr.io/selwyk/alex-server` (pasos en [`server/README.md`](server/README.md)).
+  publicada `ghcr.io/selwyk/alex-server` (pasos en [`server/README.md`](server/README.md)). El primer usuario se crea desde la propia app
+  (Ajustes › Tus datos), sin consola.
 
 Las notas se sincronizan como lo demás (título, texto y color). Dónde está cada post-it, su tamaño y si va siempre
 encima es de cada equipo, porque cada uno tiene sus pantallas. Para sincronizar notas hay que **actualizar el servidor**

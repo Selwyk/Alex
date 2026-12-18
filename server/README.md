@@ -18,6 +18,11 @@ cd server
 # edita docker-compose.yml: en ALEX_HOSTNAMES pon la IP o el nombre de tu servidor en la red local
 docker compose up -d --build
 docker compose logs alex-server        # verás la huella del certificado
+```
+
+Después **crea tu usuario desde la app** (ver [Primer usuario](#primer-usuario-desde-la-app)) o, si prefieres la consola:
+
+```bash
 docker exec -it -u node alex-server node src/cli.js create-user victor
 ```
 
@@ -33,10 +38,24 @@ GitHub Actions (`latest` es la última de `main`; cada release añade su versió
 2. Cambia `ALEX_HOSTNAMES` por la IP o nombre del HomeLab (van en el certificado HTTPS) y pulsa **Deploy**.
 3. Los datos quedan en `./data` dentro de la carpeta de la pila de Dockge (normalmente `/opt/stacks/alex-server/data`).
 4. Huella del certificado: pestaña de logs de la pila, o `docker logs alex-server`.
-5. Crear el usuario: en Dockge, terminal del contenedor (o `docker exec -it -u node alex-server node src/cli.js create-user victor`).
+5. Crear el usuario: no hace falta tocar el servidor. Conecta desde la app de escritorio y créalo allí (ver [Primer usuario](#primer-usuario-desde-la-app)).
 
 Para actualizar: en Dockge, **Update** (descarga la última imagen y reinicia). Si el paquete en GHCR es privado, haz
 antes `docker login ghcr.io` en el HomeLab con un token de GitHub con permiso `read:packages`.
+
+## Primer usuario desde la app
+
+Si el servidor todavía no tiene ningún usuario, la app te deja crearlo sin usar la línea de comandos:
+
+1. En Alex: **Ajustes › Tus datos › Servidor del HomeLab**, escribe la dirección y pulsa **Comprobar**.
+2. Compara la **huella** con la del log del servidor. Es importante: mientras no haya usuario, quien llegue primero a
+   la dirección puede crear el primero, así que conviene hacerlo nada más desplegar y solo en tu red local.
+3. Elige usuario y contraseña (mínimo 10 caracteres). Alex te muestra un **QR** (y la clave escrita) para tu app de autenticación.
+4. Escribe el código de 6 dígitos que te dé el autenticador. El servidor crea el usuario solo si el código es correcto y
+   abre la sesión, así que la cuenta nunca queda con una clave que no hayas podido añadir.
+
+En cuanto existe un usuario, el registro desde fuera queda **cerrado** (`409`). Más usuarios, cambios de contraseña
+o claves nuevas siguen haciéndose con la consola (`cli.js`, abajo).
 
 ## Conectar la app de escritorio
 
@@ -66,6 +85,8 @@ docker exec -it -u node alex-server node src/cli.js inbox-revoke victor
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | GET | `/api/health` | Estado (sin sesión) |
+| POST | `/api/setup/start` | Solo sin usuarios: `{ username, password }` → `{ setupId, secret, uri }` (nada se guarda aún) |
+| POST | `/api/setup/finish` | `{ setupId, code, device }` → crea el primer usuario y devuelve `{ token }`; después responde `409` |
 | POST | `/api/login` | `{ username, password, code, device }` → `{ token, expiresAt }` |
 | POST | `/api/logout` | Cierra la sesión |
 | GET | `/api/me` | Usuario y número de tareas y eventos |
@@ -74,7 +95,7 @@ docker exec -it -u node alex-server node src/cli.js inbox-revoke victor
 | POST | `/api/inbox` | **Buzón para otras apps**: JSON o iCal → crea tareas y eventos |
 | POST | `/api/inbox/ics` | Igual, pero siempre iCal (`.ics`) |
 
-Las sesiones duran 30 días desde el último uso. Todas las rutas salvo `health`, `login` y el buzón necesitan
+Las sesiones duran 30 días desde el último uso. Todas las rutas salvo `health`, `login`, `setup` y el buzón necesitan
 `Authorization: Bearer <token de sesión>`.
 
 ### Buzón para otras apps

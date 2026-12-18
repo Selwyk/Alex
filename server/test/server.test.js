@@ -13,10 +13,10 @@ test('TOTP: vectores del RFC 6238 (SHA-1)', () => {
   assert.equal(totp.codeAt(secret, Math.floor(1111111109 / 30)), '081804');
 });
 
-async function withServer(fn) {
+async function withServer(fn, { empty = false } = {}) {
   const db = store.open(':memory:');
   const auth = new Auth(db);
-  const { secret } = auth.createUser('victor', 'contraseña-larga');
+  const { secret } = empty ? {} : auth.createUser('victor', 'contraseña-larga');
   const server = http.createServer(createApp(db));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -155,3 +155,37 @@ test('buzón: otras apps añaden tareas y eventos con su token (JSON e iCal)', (
   await call('DELETE', '/api/inbox/token', null, t);
   assert.equal((await call('POST', '/api/inbox', { title: 'x' }, token)).status, 401);
 }));
+
+test('primer usuario desde la app: exige un código válido y luego se cierra', () => withServer(async ({ call, db }) => {
+  assert.equal((await call('GET', '/api/health')).body.ready, false);
+  assert.equal((await call('POST', '/api/setup/start', { username: 'ab', password: 'contraseña-larga' })).status, 400);
+  assert.equal((await call('POST', '/api/setup/start', { username: 'victor', password: 'corta' })).status, 400);
+  const start = await call('POST', '/api/setup/start', { username: 'victor', password: 'contraseña-larga' });
+  assert.equal(start.status, 200);
+  assert.ok(start.body.secret && start.body.uri.startsWith('otpauth://'));
+  assert.equal(db.q.userCount.get().n, 0, 'hasta confirmar no se crea nada');
+  assert.equal((await call('POST', '/api/setup/finish', { setupId: start.body.setupId, code: '000000' })).status, 401);
+  assert.equal((await call('POST', '/api/setup/finish', { setupId: 'otro', code: totp.codeAt(start.body.secret, totp.currentStep()) })).status, 410);
+  const done = await call('POST', '/api/setup/finish', { setupId: start.body.setupId, code: totp.codeAt(start.body.secret, totp.currentStep()) });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.username, 'victor');
+  assert.equal((await call('GET', '/api/me', null, done.body.token)).status, 200);
+  assert.equal((await call('GET', '/api/health')).body.ready, true);
+  // cerrado: ya no se pueden crear más usuarios desde fuera
+  assert.equal((await call('POST', '/api/setup/start', { username: 'otro', password: 'contraseña-larga' })).status, 409);
+  assert.equal((await call('POST', '/api/setup/finish', { setupId: start.body.setupId, code: '123456' })).status, 409);
+  // el código usado en el registro no sirve para entrar
+  const again = await call('POST', '/api/login', { username: 'victor', password: 'contraseña-larga', code: totp.codeAt(start.body.secret, totp.currentStep()) });
+  assert.equal(again.status, 401);
+}, { empty: true }));
+
+test('registro del primer usuario: no funciona si ya hay usuarios y se frena tras varios fallos', async () => {
+  await withServer(async ({ call }) => {
+    assert.equal((await call('POST', '/api/setup/start', { username: 'otro', password: 'contraseña-larga' })).status, 409);
+  });
+  await withServer(async ({ call }) => {
+    const start = await call('POST', '/api/setup/start', { username: 'victor', password: 'contraseña-larga' });
+    for (let i = 0; i < 5; i++) await call('POST', '/api/setup/finish', { setupId: start.body.setupId, code: '000000' });
+    assert.equal((await call('POST', '/api/setup/finish', { setupId: start.body.setupId, code: '000000' })).status, 429);
+  }, { empty: true });
+});
