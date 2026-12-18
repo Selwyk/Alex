@@ -12,6 +12,7 @@ const http = require('http');
 const https = require('https');
 const os = require('os');
 const { safeStorage } = require('electron');
+const qrcode = require('qrcode-generator');
 
 const INTERVAL_MS = 2 * 60 * 1000;
 const DEBOUNCE_MS = 3000;
@@ -133,12 +134,40 @@ class Sync {
       body: { username, password, code, device: `Alex en ${os.hostname()}` },
     });
     if (r.status !== 200) throw new Error((r.body && r.body.message) || `Error ${r.status}`);
+    await this.connected(url, fingerprint || r.fingerprint || '', r.body);
+    return this.status();
+  }
+
+  /** Guarda la sesión recién abierta (token cifrado) y hace la primera sincronización. */
+  async connected(url, fingerprint, session) {
     const tokenEnc = safeStorage.isEncryptionAvailable()
-      ? `enc:${safeStorage.encryptString(r.body.token).toString('base64')}`
-      : `raw:${r.body.token}`;
+      ? `enc:${safeStorage.encryptString(session.token).toString('base64')}`
+      : `raw:${session.token}`;
     // al conectar (también al pasar de «solo este dispositivo» a sincronizar) se envía todo lo local y se recibe todo lo del servidor
-    this.setCfg({ enabled: true, serverUrl: url, fingerprint: fingerprint || r.fingerprint || '', username: r.body.username, tokenEnc, cursor: 0, lastPushAt: '', notesSynced: false, calendarsSynced: false, lastError: null });
+    this.setCfg({ enabled: true, serverUrl: url, fingerprint, username: session.username, tokenEnc, cursor: 0, lastPushAt: '', notesSynced: false, calendarsSynced: false, lastError: null });
     await this.run();
+  }
+
+  /** Primer usuario (servidor sin usuarios): usuario y contraseña → clave TOTP, que aún no se guarda en el servidor. */
+  async setupStart({ serverUrl, fingerprint, username, password }) {
+    this.ensureSyncMode();
+    const url = normalizeServerUrl(serverUrl);
+    const r = await request(url, '/api/setup/start', { method: 'POST', fingerprint: fingerprint || undefined, body: { username, password } });
+    if (r.status !== 200) throw new Error((r.body && r.body.message) || `Error ${r.status}`);
+    const { setupId, secret, uri } = r.body;
+    return { setupId, secret, uri, qr: qrDataUrl(uri) };
+  }
+
+  /** Confirma con un código del autenticador: el servidor crea el usuario y abre sesión. */
+  async setupFinish({ serverUrl, fingerprint, setupId, code }) {
+    this.ensureSyncMode();
+    const url = normalizeServerUrl(serverUrl);
+    const r = await request(url, '/api/setup/finish', {
+      method: 'POST', fingerprint: fingerprint || undefined,
+      body: { setupId, code, device: `Alex en ${os.hostname()}` },
+    });
+    if (r.status !== 200) throw new Error((r.body && r.body.message) || `Error ${r.status}`);
+    await this.connected(url, fingerprint || r.fingerprint || '', r.body);
     return this.status();
   }
 
@@ -206,6 +235,14 @@ class Sync {
       this.onStatus(this.status());
     }
   }
+}
+
+/** Código QR (SVG como data URL) para añadir la cuenta en el autenticador. */
+function qrDataUrl(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return `data:image/svg+xml;base64,${Buffer.from(qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true })).toString('base64')}`;
 }
 
 function normalizeServerUrl(u) {

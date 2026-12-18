@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld('alex', {
     status: invoke('sync:status'),
     check: invoke('sync:check'),
     login: invoke('sync:login'),
+    setupStart: invoke('sync:setup-start'),
+    setupFinish: invoke('sync:setup-finish'),
     logout: invoke('sync:logout'),
     now: invoke('sync:now'),
     setMode: invoke('sync:set-mode'),

@@ -5,6 +5,7 @@ const totp = require('./totp');
 const SESSION_DAYS = 30;
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
+const SETUP_MS = 15 * 60 * 1000;
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -26,15 +27,63 @@ class Auth {
   constructor(store) {
     this.store = store;
     this.fails = new Map(); // clave (ip|usuario) → { n, until }
+    this.setup = null; // registro del primer usuario en curso
   }
 
-  createUser(username, password) {
+  validateNewUser(username, password) {
     if (!/^[\w.@-]{3,40}$/.test(username || '')) throw new Error('Usuario no válido (3-40 letras, números, . _ - @)');
     if (String(password || '').length < 10) throw new Error('La contraseña debe tener al menos 10 caracteres');
     if (this.store.q.userByName.get(username)) throw new Error('Ese usuario ya existe');
-    const secret = totp.generateSecret();
+  }
+
+  createUser(username, password, secret = totp.generateSecret()) {
+    this.validateNewUser(username, password);
     this.store.q.insertUser.run(username, hashPassword(password), secret, new Date().toISOString());
     return { secret, uri: totp.otpauthUri(secret, username) };
+  }
+
+  /*
+   * Primer usuario desde la app (sin consola). Solo mientras no exista ningún usuario.
+   * Paso 1: se valida usuario y contraseña y se genera la clave TOTP, que de momento solo vive en memoria.
+   * Paso 2: con un código válido de esa clave se crea el usuario y se abre sesión. Así la cuenta
+   * nunca queda con una clave que su dueño no haya podido añadir a su autenticador.
+   */
+  beginSetup({ username, password } = {}, ip = '') {
+    const key = `${ip}|setup`;
+    if (this.store.q.userCount.get().n > 0) return { error: 'closed', message: 'Este servidor ya tiene un usuario.' };
+    if (this.locked(key)) return { error: 'locked', message: 'Demasiados intentos. Prueba más tarde.' };
+    this.validateNewUser(username, password);
+    const secret = totp.generateSecret();
+    const id = crypto.randomBytes(18).toString('base64url');
+    this.setup = { id, username, passHash: hashPassword(password), secret, until: Date.now() + SETUP_MS };
+    return { setupId: id, secret, uri: totp.otpauthUri(secret, username), username };
+  }
+
+  finishSetup({ setupId, code, device } = {}, ip = '') {
+    const key = `${ip}|setup`;
+    if (this.store.q.userCount.get().n > 0) return { error: 'closed', message: 'Este servidor ya tiene un usuario.' };
+    if (this.locked(key)) return { error: 'locked', message: 'Demasiados intentos. Prueba más tarde.' };
+    const s = this.setup;
+    if (!s || s.until < Date.now() || s.id !== setupId) return { error: 'expired', message: 'El registro ha caducado: vuelve a empezar.' };
+    const step = totp.verify(s.secret, code);
+    if (step == null) {
+      this.fail(key);
+      return { error: 'invalid', message: 'El código no es correcto. Comprueba que has añadido la clave en tu autenticador.' };
+    }
+    this.store.q.insertUser.run(s.username, s.passHash, s.secret, new Date().toISOString());
+    const user = this.store.q.userByName.get(s.username);
+    this.store.q.setTotpStep.run(step, user.id); // este código ya está gastado
+    this.setup = null;
+    this.fails.delete(key);
+    return this.newSession(user, device);
+  }
+
+  newSession(user, device) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const now = new Date();
+    const expires = new Date(now.getTime() + SESSION_DAYS * 86400000);
+    this.store.q.insertSession.run(sha256(token), user.id, String(device || '').slice(0, 80), now.toISOString(), expires.toISOString(), now.toISOString());
+    return { token, expiresAt: expires.toISOString(), username: user.username };
   }
 
   locked(key) {
@@ -64,11 +113,7 @@ class Auth {
     }
     this.fails.delete(key);
     this.store.q.setTotpStep.run(step, user.id); // un código solo sirve una vez
-    const token = crypto.randomBytes(32).toString('base64url');
-    const now = new Date();
-    const expires = new Date(now.getTime() + SESSION_DAYS * 86400000);
-    this.store.q.insertSession.run(sha256(token), user.id, String(device || '').slice(0, 80), now.toISOString(), expires.toISOString(), now.toISOString());
-    return { token, expiresAt: expires.toISOString(), username: user.username };
+    return this.newSession(user, device);
   }
 
   /** Token → usuario (renueva la caducidad de forma deslizante al usarse). */

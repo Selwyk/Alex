@@ -514,6 +514,8 @@ function registerIpc() {
   ipcMain.handle('sync:status', () => sync.status());
   ipcMain.handle('sync:check', (_e, url) => sync.check(url));
   ipcMain.handle('sync:login', (_e, data) => sync.login(data));
+  ipcMain.handle('sync:setup-start', (_e, data) => sync.setupStart(data));
+  ipcMain.handle('sync:setup-finish', (_e, data) => sync.setupFinish(data));
   ipcMain.handle('sync:logout', async () => {
     await sync.logout();
     store.setSettings({ inbox: { serverTokenEnc: '' } }); // el token era de ese servidor

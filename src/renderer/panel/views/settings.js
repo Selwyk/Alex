@@ -19,7 +19,8 @@
   }
 
   // ---- servidor del HomeLab
-  let pending = null; // { serverUrl, fingerprint } tras comprobar el servidor
+  let pending = null; // { serverUrl, fingerprint, ready } tras comprobar el servidor
+  let setup = null; // { setupId, secret, qr, username } mientras se crea el primer usuario
   let syncStatus = {};
 
   function renderSync(box) {
@@ -40,6 +41,37 @@
           <small>${esc(st.username)} · ${esc(st.serverUrl)}</small></div></div>
         <p class="small ${st.lastError ? 'danger-text' : 'muted'}">${st.running ? 'Sincronizando…' : st.lastError ? esc(st.lastError) : st.lastSyncAt ? `Última sincronización: ${esc(du.shortWhen(du.toLocalString(new Date(st.lastSyncAt))))}` : 'Pendiente'}</p>
         <div class="row-btns"><button class="btn small" data-sync="now">Sincronizar ahora</button><button class="btn small ghost" data-sync="logout">Desconectar</button></div>`;
+    } else if (pending && pending.ready === false) {
+      // servidor sin usuarios: se crea el primero desde aquí
+      const fp = `<p class="small muted">Comprueba que esta huella coincide con la que muestra el servidor al arrancar (en los logs del contenedor):</p>
+        <p class="fingerprint">${esc(pending.fingerprint || 'sin HTTPS')}</p>`;
+      if (!setup) {
+        box.innerHTML = `
+          <div class="sync-head">${icon('cloud')}<div><b>Servidor nuevo: crea tu usuario</b><small>${esc(pending.serverUrl)}</small></div></div>
+          ${fp}
+          <p class="small muted">Este servidor todavía no tiene ningún usuario. Elige el tuyo (contraseña de al menos 10 caracteres);
+            después verás una clave para tu app de autenticación. Una vez creado, el servidor no permite crear más usuarios desde fuera.</p>
+          <form class="sync-form" data-sync-setup autocomplete="off">
+            <input name="username" placeholder="Usuario" required minlength="3" maxlength="40" />
+            <input name="password" type="password" placeholder="Contraseña (mín. 10 caracteres)" required minlength="10" />
+            <input name="password2" type="password" placeholder="Repite la contraseña" required minlength="10" />
+            <button class="btn small primary" type="submit">Continuar</button>
+            <button class="btn small ghost" type="button" data-sync="cancel">Cancelar</button>
+          </form>`;
+      } else {
+        box.innerHTML = `
+          <div class="sync-head">${icon('lock')}<div><b>Añade Alex a tu autenticador</b><small>${esc(setup.username)} · ${esc(pending.serverUrl)}</small></div></div>
+          <p class="small muted">Escanea el QR con Google Authenticator, Aegis, 2FAS… o elige «introducir clave manualmente». Guarda bien la clave:
+            es el segundo factor de tu cuenta. Después escribe el código de 6 dígitos que te muestre para confirmar.</p>
+          <div class="totp-setup"><img class="totp-qr" alt="Código QR para el autenticador" src="${esc(setup.qr)}" />
+            <div><small class="muted">Clave (tipo: basada en el tiempo, 6 dígitos)</small>
+              <p class="fingerprint">${esc(setup.secret.match(/.{1,4}/g).join(' '))}</p></div></div>
+          <form class="sync-form" data-sync-setup-finish autocomplete="off">
+            <input name="code" placeholder="Código de 6 dígitos" inputmode="numeric" maxlength="6" required />
+            <button class="btn small primary" type="submit">Crear usuario y conectar</button>
+            <button class="btn small ghost" type="button" data-sync="cancel">Cancelar</button>
+          </form>`;
+      }
     } else if (pending) {
       box.innerHTML = `
         <div class="sync-head">${icon('cloud')}<div><b>Servidor encontrado</b><small>${esc(pending.serverUrl)}</small></div></div>
@@ -82,13 +114,37 @@
       syncStatus = await window.alex.sync.status();
       renderSync(box);
     });
+    const f3 = box.querySelector('[data-sync-setup]');
+    if (f3) f3.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (f3.password.value !== f3.password2.value) { UI.toast('Las contraseñas no coinciden', { kind: 'info' }); return; }
+      try {
+        const username = f3.username.value.trim();
+        setup = { ...(await window.alex.sync.setupStart({ ...pending, username, password: f3.password.value })), username };
+        renderSync(box);
+      } catch (err) { UI.toast(clean(err), { kind: 'info' }); }
+    });
+    const f4 = box.querySelector('[data-sync-setup-finish]');
+    if (f4) f4.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await window.alex.sync.setupFinish({ ...pending, setupId: setup.setupId, code: f4.code.value.trim() });
+        pending = null;
+        setup = null;
+        UI.toast('Usuario creado y conectado. Tus datos se sincronizan con el servidor.');
+        window.Panel.avatar.setExpression('proud', 2000);
+      } catch (err) { UI.toast(clean(err), { kind: 'info' }); return; }
+      syncStatus = await window.alex.sync.status();
+      renderSync(box);
+    });
     box.querySelectorAll('[data-sync]').forEach((b) => b.addEventListener('click', async () => {
       const a = b.dataset.sync;
-      if (a === 'cancel') { pending = null; renderSync(box); return; }
+      if (a === 'cancel') { pending = null; setup = null; renderSync(box); return; }
       if (a === 'now') window.alex.sync.now();
       if (a === 'logout') { await window.alex.sync.logout(); }
       if (a === 'mode-sync' || a === 'mode-local') {
         pending = null;
+        setup = null;
         syncStatus = await window.alex.sync.setMode(a === 'mode-sync' ? 'sync' : 'local');
         renderSync(box);
         UI.toast(a === 'mode-sync' ? 'Escribe la dirección de tu servidor para conectar.' : 'Listo: tus datos se quedan solo en este equipo.');
