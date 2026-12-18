@@ -1,0 +1,14 @@
+# Compose para Dockge (o Portainer): usa la imagen ya publicada, no construye nada.
+# Cambia ALEX_HOSTNAMES por la IP o el nombre de tu servidor en la red local.
+services:
+  alex-server:
+    image: ghcr.io/selwyk/alex-server:latest
+    container_name: alex-server
+    restart: unless-stopped
+    ports:
+      - "8443:8443"
+    environment:
+      ALEX_HOSTNAMES: "localhost,192.168.1.50,alex.lan"
+      TZ: "Europe/Madrid"
+    volumes:
+      - ./data:/data
