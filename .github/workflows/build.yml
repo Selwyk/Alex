@@ -34,7 +34,7 @@ jobs:
         run: docker build -t alex-server server
 
   # Publica la imagen del servidor en GHCR (ghcr.io/selwyk/alex-server) para instalarla sin construirla:
-  # "latest" y "main" en cada push a main, y la versión (0.4.2, 0.4) al publicar una release.
+  # "latest" y "main" en cada push a main, y la versión (0.5.0, 0.5) al publicar una release.
   imagen:
     needs: [test, docker]
     if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
